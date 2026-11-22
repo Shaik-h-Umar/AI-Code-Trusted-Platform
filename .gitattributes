@@ -1,0 +1,27 @@
+# Normalize line endings
+* text=auto eol=lf
+
+# Mark generated SQL as linguist-generated so it doesn't show in language stats
+db/schema.sql linguist-generated
+db/roles.sql linguist-generated
+db/schema_v1_extensions.sql linguist-generated
+
+# Treat lockfiles as binary for diff purposes (or use text if you want diffs)
+uv.lock text diff
+*.lock text
+
+# Python bytecode
+*.pyc binary
+__pycache__/ binary
+
+# Virtual environments
+.venv/ binary
+
+# Secrets (should be ignored by .gitignore but double-safe)
+secrets/ binary
+*.pem binary
+*.key binary
+
+# Docker/container images
+*.tar binary
+*.tar.gz binary

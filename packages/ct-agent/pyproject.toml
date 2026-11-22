@@ -1,0 +1,33 @@
+[project]
+name = "ct-agent"
+version = "0.1.0"
+description = "Sandbox agent for CodeTrust (stdlib + tree-sitter + defusedxml)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "tree-sitter>=0.23",
+  "tree-sitter-python>=0.23",
+  "defusedxml>=0.7.1",
+]
+readme = "README.md"
+license = { text = "Apache-2.0" }
+[project.scripts]
+ct-agent = "ct_agent.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+[tool.hatch.build.targets.wheel]
+packages = ["src/ct_agent"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+[tool.ruff.lint]
+select = ["E","F","I","B","UP","S","SIM","PL","RUF","ASYNC","T20"]
+ignore = ["PLR0913","S101"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["ct_agent"]
+plugins = ["pydantic.mypy"]
