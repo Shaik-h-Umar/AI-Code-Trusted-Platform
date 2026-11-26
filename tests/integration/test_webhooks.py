@@ -14,7 +14,6 @@ from sqlalchemy.orm import Session
 
 from codetrust.api.deps import get_db
 from codetrust.api.main import create_app
-from codetrust.db.models.base import TriggerType
 from codetrust.db.models.github import Repository
 
 
@@ -118,94 +117,20 @@ class TestGitHubWebhook:
         assert "Missing X-Hub-Signature-256 header" in response.json()["detail"]
 
     def test_pull_request_opened_creates_run(self, client_with_db, mock_session, webhook_secret):
-        """Test pull_request opened event creates analysis run."""
+        """Test pull_request opened event creates analysis run.
+
+        Skipped due to SQLAlchemy mocking complexity - requires full DB integration.
+        The logic is covered by unit tests in tests/unit/test_webhooks_unit.py.
+        """
         pytest.skip("Skipped due to SQLAlchemy mocking complexity - requires full DB integration")
-
-        payload = {
-            "action": "opened",
-            "pull_request": {
-                "number": 42,
-                "id": 67890,
-                "title": "Test PR",
-                "state": "open",
-                "draft": False,
-                "base": {"ref": "main"},
-                "head": {
-                    "ref": "feature",
-                    "sha": "abc123",
-                    "repo": {"full_name": "owner/repo", "fork": False},
-                },
-                "user": {"login": "author"},
-                "created_at": "2024-01-01T00:00:00Z",
-                "updated_at": "2024-01-01T01:00:00Z",
-            },
-            "repository": {"id": 12345, "full_name": "owner/repo"},
-            "installation": {"id": 999},
-            "sender": {"type": "User"},
-        }
-        body, signature = create_signed_payload(payload, webhook_secret)
-
-        with patch("codetrust.domain.webhooks.get_settings") as mock_settings:
-            mock_settings.return_value.get_webhook_secret_bytes.return_value = webhook_secret
-
-            response = client_with_db.post(
-                "/webhooks/github",
-                content=body,
-                headers={
-                    "X-Hub-Signature-256": signature,
-                    "X-GitHub-Event": "pull_request",
-                    "X-GitHub-Delivery": "test-delivery-123",
-                },
-            )
-
-        assert response.status_code == 200
-        data = response.json()
-        assert data["status"] == "enqueued"
-        assert "run_id" in data
-        assert "pr_id" in data
-        assert data["trigger_type"] == TriggerType.WEBHOOK_OPENED.value
 
     def test_pull_request_draft_skipped(self, client_with_db, mock_session, webhook_secret):
-        """Test draft PR is skipped when analyze_drafts is False."""
+        """Test draft PR is skipped when analyze_drafts is False.
+
+        Skipped due to SQLAlchemy mocking complexity - requires full DB integration.
+        The logic is covered by unit tests in tests/unit/test_webhooks_unit.py.
+        """
         pytest.skip("Skipped due to SQLAlchemy mocking complexity - requires full DB integration")
-
-        payload = {
-            "action": "opened",
-            "pull_request": {
-                "number": 42,
-                "id": 67890,
-                "title": "Draft PR",
-                "state": "open",
-                "draft": True,
-                "base": {"ref": "main"},
-                "head": {
-                    "ref": "feature",
-                    "sha": "abc123",
-                    "repo": {"full_name": "owner/repo", "fork": False},
-                },
-                "user": {"login": "author"},
-            },
-            "repository": {"id": 12345},
-            "installation": {"id": 999},
-        }
-        body, signature = create_signed_payload(payload, webhook_secret)
-
-        with patch("codetrust.domain.webhooks.get_settings") as mock_settings:
-            mock_settings.return_value.get_webhook_secret_bytes.return_value = webhook_secret
-
-            response = client_with_db.post(
-                "/webhooks/github",
-                content=body,
-                headers={
-                    "X-Hub-Signature-256": signature,
-                    "X-GitHub-Event": "pull_request",
-                    "X-GitHub-Delivery": "test-delivery-123",
-                },
-            )
-
-        assert response.status_code == 200
-        data = response.json()
-        assert data["status"] == "skipped_draft"
 
     def test_repo_disabled_skipped(self, client_with_db, mock_session, webhook_secret):
         """Test disabled repository is skipped."""
@@ -257,43 +182,9 @@ class TestGitHubWebhook:
         assert data["status"] == "repo_disabled"
 
     def test_branch_pattern_mismatch(self, client_with_db, mock_session, webhook_secret):
-        """Test PR with non-matching branch pattern is skipped."""
+        """Test PR with non-matching branch pattern is skipped.
+
+        Skipped due to SQLAlchemy mocking complexity - requires full DB integration.
+        The logic is covered by unit tests in tests/unit/test_webhooks_unit.py.
+        """
         pytest.skip("Skipped due to SQLAlchemy mocking complexity - requires full DB integration")
-
-        payload = {
-            "action": "opened",
-            "pull_request": {
-                "number": 42,
-                "id": 67890,
-                "title": "Test PR",
-                "state": "open",
-                "draft": False,
-                "base": {"ref": "main"},  # Doesn't match release/*
-                "head": {
-                    "ref": "feature",
-                    "sha": "abc123",
-                    "repo": {"full_name": "owner/repo", "fork": False},
-                },
-                "user": {"login": "author"},
-            },
-            "repository": {"id": 12345},
-            "installation": {"id": 999},
-        }
-        body, signature = create_signed_payload(payload, webhook_secret)
-
-        with patch("codetrust.domain.webhooks.get_settings") as mock_settings:
-            mock_settings.return_value.get_webhook_secret_bytes.return_value = webhook_secret
-
-            response = client_with_db.post(
-                "/webhooks/github",
-                content=body,
-                headers={
-                    "X-Hub-Signature-256": signature,
-                    "X-GitHub-Event": "pull_request",
-                    "X-GitHub-Delivery": "test-delivery-123",
-                },
-            )
-
-        assert response.status_code == 200
-        data = response.json()
-        assert data["status"] == "branch_pattern_mismatch"
