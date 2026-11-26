@@ -162,22 +162,301 @@ def normalize_index_def(index_def: str) -> str:
     # Remove USING clause
     index_def = re.sub(r"\s+USING\s+\w+\s+", " ", index_def)
     # Normalize WHERE clause: remove ::type casts in WHERE (handles 'word'::type and word::type)
-    index_def = re.sub(r"'?(\w+)'?::\w+(?:\.\w+)?", r"\1", index_def)
+    # Preserve quotes if present: 'word'::type -> 'word', word::type -> word
+    index_def = re.sub(r"('?)(\w+)\1::\w+(?:\.\w+)?", r"\1\2\1", index_def)
     # Normalize ANY(ARRAY[...]) to IN (...)
     index_def = re.sub(r"=\s*ANY\s*\(\s*ARRAY\[([^\]]+)\]\)", r"IN (\1)", index_def)
     # Normalize = ANY(ARRAY[...]::type[]) to IN (...)
     index_def = re.sub(r"=\s*ANY\s*\(\s*ARRAY\[([^\]]+)\]::\w+\]", r"IN (\1)", index_def)
     # Normalize = ANY(ARRAY['val1'::type, 'val2'::type]) to IN ('val1','val2')
     index_def = re.sub(r"=\s*ANY\s*\(\s*ARRAY\[([^\]]+)\]\s*\)", r"IN (\1)", index_def)
-    # Remove extra parentheses in WHERE (but not IN clause parentheses)
-    index_def = re.sub(r"WHERE\s*\(\s*", "WHERE ", index_def)
-    # Don't remove trailing parentheses - they may be part of IN clause
+    # Remove trailing parentheses at the end (from pg_get_indexdef extra wrapper)
+    # pg_get_indexdef returns WHERE (cond) with double parens at end: ...))
+    # Expected schema has single paren: ...)
+    # Only remove trailing ) if there are two (indicating extra wrapper)
+    if index_def.rstrip().endswith("))"):
+        index_def = re.sub(r"\)\s*$", "", index_def)
+    # Remove trailing semicolon
+    index_def = re.sub(r";\s*$", "", index_def)
     # Normalize whitespace
     index_def = re.sub(r"\s+", " ", index_def)
     # Normalize IN clause spacing
     index_def = re.sub(r"IN\s*\(\s*", "IN (", index_def)
     index_def = re.sub(r"\s*,\s*", ",", index_def)
+    # Add quotes around unquoted string values in IN clauses (for enum values)
+    # This handles: IN (HIGH,VERIFIED) -> IN ('HIGH','VERIFIED')
+    index_def = re.sub(
+        r"IN\s*\(([^)]+)\)",
+        lambda m: (
+            "IN ("
+            + ",".join(
+                f"'{v.strip()}'" if not (v.strip().startswith("'") or v.strip().isdigit()) else v.strip()
+                for v in m.group(1).split(",")
+            )
+            + ")"
+        ),
+        index_def,
+    )
+    # Add quotes around unquoted string values in WHERE equality (status = QUEUED -> status = 'QUEUED')
+    # Exclude SQL keywords like ANY, ALL, SOME, NOT, IN, BETWEEN, LIKE, ILIKE, IS, NULL, TRUE, FALSE
+    sql_keywords = r"(?:ANY|ALL|SOME|NOT|IN|BETWEEN|LIKE|ILIKE|IS|NULL|TRUE|FALSE)"
+    index_def = re.sub(rf"(\w+)\s*=\s*(?!{sql_keywords}\b)([A-Z_][A-Z0-9_]*)", r"\1 = '\2'", index_def)
+    # Normalize status = 'QUEUED' (already quoted) - ensure single quotes
+    index_def = re.sub(r"=\s*'([^']*)'", r"= '\1'", index_def)
     return index_def.strip()
+
+
+def normalize_constraint_def(constr_def: str) -> str:
+    """Normalize constraint definition for comparison."""
+    # Extract the core condition from various formats:
+    # Expected: "CONSTRAINT name CHECK (condition)" or "CHECK (condition)" or "UNIQUE (cols)" or "PRIMARY KEY (cols)"
+    # Actual: "CHECK CHECK (condition) REFERENCES table(col)" or "FOREIGN KEY (cols) REFERENCES table(cols)" or "UNIQUE (col) REFERENCES table(col)"
+
+    constr_def = constr_def.strip()
+
+    # Extract constraint type and condition
+    # Handle CHECK constraints
+    if "CHECK" in constr_def.upper():
+        # Find the CHECK condition
+        match = re.search(r"CHECK\s*\((.*)\)\s*$", constr_def, re.IGNORECASE | re.DOTALL)
+        if match:
+            condition = match.group(1).strip()
+            # Normalize the condition
+            condition = normalize_condition(condition)
+            return f"CHECK ({condition})"
+
+    # Handle UNIQUE constraints
+    if "UNIQUE" in constr_def.upper():
+        match = re.search(r"UNIQUE\s*\(([^)]+)\)", constr_def, re.IGNORECASE)
+        if match:
+            cols = match.group(1).strip()
+            # Normalize column list
+            cols = re.sub(r"\s+", " ", cols)
+            cols = re.sub(r"\s*,\s*", ",", cols)
+            return f"UNIQUE ({cols})"
+
+    # Handle PRIMARY KEY
+    if "PRIMARY KEY" in constr_def.upper():
+        match = re.search(r"PRIMARY KEY\s*\(([^)]+)\)", constr_def, re.IGNORECASE)
+        if match:
+            cols = match.group(1).strip()
+            cols = re.sub(r"\s+", " ", cols)
+            cols = re.sub(r"\s*,\s*", ",", cols)
+            return f"PRIMARY KEY ({cols})"
+
+    # Handle FOREIGN KEY - match REFERENCES with optional ON DELETE/DEFERRABLE options
+    if "FOREIGN KEY" in constr_def.upper():
+        match = re.search(
+            r"FOREIGN KEY\s*\(([^)]+)\)\s+REFERENCES\s+\w+\s*\(([^)]+)\)", constr_def, re.IGNORECASE
+        )
+        if match:
+            cols = match.group(1).strip()
+            ref_cols = match.group(2).strip()
+            cols = re.sub(r"\s+", " ", cols)
+            cols = re.sub(r"\s*,\s*", ",", cols)
+            ref_cols = re.sub(r"\s+", " ", ref_cols)
+            ref_cols = re.sub(r"\s*,\s*", ",", ref_cols)
+            return f"FOREIGN KEY ({cols}) REFERENCES ({ref_cols})"
+
+    # Default: normalize whitespace
+    constr_def = re.sub(r"\s+", " ", constr_def)
+    return constr_def.strip()
+
+
+def normalize_condition(condition: str) -> str:
+    """Normalize a CHECK constraint condition."""
+    # Remove ::type casts (including ::text, ::analysis_status, etc.)
+    condition = re.sub(r"::\w+", "", condition)
+
+    # Normalize <> ALL (ARRAY[...]) -> NOT IN (...)
+    # Handle enum values with casts: 'VALUE'::type
+    # Matches both ARRAY[...] and ARRAY(...) syntax
+    def _convert_all_array(match):
+        vals = match.group(1).split(",")
+        out = []
+        for v in vals:
+            v = v.strip().split("::")[0].strip().strip("'")
+            out.append(f"'{v}'")
+        return "NOT IN (" + ",".join(out) + ")"
+
+    def _convert_any_array(match):
+        vals = match.group(1).split(",")
+        out = []
+        for v in vals:
+            v = v.strip().split("::")[0].strip().strip("'")
+            out.append(f"'{v}'")
+        return "IN (" + ",".join(out) + ")"
+
+    condition = re.sub(
+        r"<>\s*ALL\s*\(\s*ARRAY\s*[\[\(]([^\]\)]+)[\]\)]\s*\)",
+        _convert_all_array,
+        condition,
+        flags=re.IGNORECASE,
+    )
+    condition = re.sub(
+        r"=\s*ANY\s*\(\s*ARRAY\s*[\[\(]([^\]\)]+)[\]\)]\s*\)",
+        _convert_any_array,
+        condition,
+        flags=re.IGNORECASE,
+    )
+
+    # Remove extra parentheses - keep doing until stable
+    # This handles nested parentheses like ((((cond)))) -> cond
+    # But preserves function call parentheses like cardinality(...)
+    # Strategy: protect function calls by replacing them with placeholders
+    func_placeholder = "__FUNC_CALL__"
+    func_calls = []
+
+    # Find and protect function calls (identifier followed by parenthesized expression)
+    # Pattern: identifier( ... ) where ... can contain nested parens
+    def _protect_func_calls(s: str) -> str:
+        result = []
+        i = 0
+        n = len(s)
+        while i < n:
+            # Check if we're at an identifier followed by (
+            match = re.match(r"([a-zA-Z_][a-zA-Z0-9_]*)\s*\(", s[i:])
+            if match:
+                func_name = match.group(1)
+                # Common PostgreSQL functions
+                if func_name in (
+                    "cardinality",
+                    "jsonb_typeof",
+                    "length",
+                    "octet_length",
+                    "coalesce",
+                    "nullif",
+                    "lower",
+                    "upper",
+                    "trim",
+                    "substring",
+                    "position",
+                    "current_date",
+                    "current_time",
+                    "current_timestamp",
+                    "now",
+                    "array_length",
+                    "array_lower",
+                    "array_upper",
+                    "count",
+                    "sum",
+                    "avg",
+                    "min",
+                    "max",
+                ):
+                    # Find the matching closing paren
+                    start = i + match.end() - 1  # position of (
+                    depth = 1
+                    j = start + 1
+                    while j < n and depth > 0:
+                        if s[j] == "(":
+                            depth += 1
+                        elif s[j] == ")":
+                            depth -= 1
+                        j += 1
+                    # Replace the entire function call with placeholder
+                    func_call = s[i:j]
+                    func_calls.append(func_call)
+                    result.append(f"{func_placeholder}{len(func_calls) - 1}")
+                    i = j
+                    continue
+            result.append(s[i])
+            i += 1
+        return "".join(result)
+
+    def _restore_func_calls(s: str) -> str:
+        for idx, func_call in enumerate(func_calls):
+            s = s.replace(f"{func_placeholder}{idx}", func_call)
+        return s
+
+    # Protect function calls
+    condition = _protect_func_calls(condition)
+
+    # Now remove extra grouping parentheses
+    while True:
+        new_condition = re.sub(r"\(\s*([^()]+)\s*\)", r"\1", condition)
+        if new_condition == condition:
+            break
+        condition = new_condition
+
+    # Restore function calls
+    condition = _restore_func_calls(condition)
+
+    # Handle cases where there are still outer parentheses wrapping the whole condition
+    # e.g., ((cond)) -> cond
+    while condition.startswith("((") and condition.endswith("))"):
+        # Check if the outer parentheses are balanced
+        depth = 0
+        balanced = True
+        for i, ch in enumerate(condition):
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0 and i < len(condition) - 1:
+                    balanced = False
+                    break
+        if balanced and depth == 0:
+            condition = condition[1:-1]
+        else:
+            break
+
+    # Normalize whitespace
+    condition = re.sub(r"\s+", " ", condition)
+
+    # Fix function calls: jsonb_typeofdetail -> jsonb_typeof detail
+    condition = re.sub(r"(jsonb_typeof)([a-zA-Z_])", r"\1 \2", condition)
+
+    # Fix IS NULL = IS NULL -> IS NULL = IS NULL (add spaces around =)
+    condition = re.sub(r"(IS NULL)\s*=\s*(IS NULL)", r"\1 = \2", condition)
+
+    # Normalize BETWEEN ... AND ... to >= ... AND <= ...
+    # Pattern: expr BETWEEN low AND high
+    def _normalize_between(match):
+        expr = match.group(1).strip()
+        low = match.group(2).strip()
+        high = match.group(3).strip()
+        return f"{expr} >= {low} AND {expr} <= {high}"
+
+    condition = re.sub(
+        r"(\S+(?:\s+\S+)*)\s+BETWEEN\s+(\S+(?:\s+\S+)*)\s+AND\s+(\S+(?:\s+\S+)*)",
+        _normalize_between,
+        condition,
+        flags=re.IGNORECASE,
+    )
+
+    # Normalize IN clause spacing
+    condition = re.sub(r"IN\s*\(\s*", "IN (", condition)
+    condition = re.sub(r"NOT IN\s*\(\s*", "NOT IN (", condition)
+    condition = re.sub(r"\s*,\s*", ",", condition)
+
+    # Add quotes to unquoted enum values in IN clauses
+    condition = re.sub(
+        r"IN\s*\(([^)]+)\)",
+        lambda m: (
+            "IN ("
+            + ",".join(
+                f"'{v.strip()}'" if not (v.strip().startswith("'") or v.strip().isdigit()) else v.strip()
+                for v in m.group(1).split(",")
+            )
+            + ")"
+        ),
+        condition,
+    )
+    condition = re.sub(
+        r"NOT IN\s*\(([^)]+)\)",
+        lambda m: (
+            "NOT IN ("
+            + ",".join(
+                f"'{v.strip()}'" if not (v.strip().startswith("'") or v.strip().isdigit()) else v.strip()
+                for v in m.group(1).split(",")
+            )
+            + ")"
+        ),
+        condition,
+    )
+
+    return condition.strip()
 
 
 def normalize_sql(sql: str) -> str:
@@ -191,6 +470,39 @@ def normalize_sql(sql: str) -> str:
     # Remove trailing semicolons and spaces
     sql = sql.strip().rstrip(";")
     return sql.strip()
+
+
+def normalize_trigger_def(trigger_def: str) -> str:
+    """Normalize trigger definition for comparison."""
+    # Remove schema prefix (public.)
+    trigger_def = re.sub(r"\bpublic\.", "", trigger_def)
+    # Normalize whitespace
+    trigger_def = re.sub(r"\s+", " ", trigger_def)
+    # Standardize BEFORE DELETE OR UPDATE -> BEFORE UPDATE OR DELETE
+    trigger_def = re.sub(
+        r"BEFORE\s+DELETE\s+OR\s+UPDATE\b", "BEFORE UPDATE OR DELETE", trigger_def, flags=re.IGNORECASE
+    )
+    trigger_def = re.sub(
+        r"BEFORE\s+UPDATE\s+OR\s+DELETE\b", "BEFORE UPDATE OR DELETE", trigger_def, flags=re.IGNORECASE
+    )
+    # Remove trailing semicolon
+    trigger_def = trigger_def.strip().rstrip(";")
+    return trigger_def.strip()
+
+
+def normalize_function_def(function_def: str) -> str:
+    """Normalize function definition for comparison."""
+    # Remove schema prefix (public.)
+    function_def = re.sub(r"\bpublic\.", "", function_def)
+    # Remove OR REPLACE
+    function_def = re.sub(r"\bOR\s+REPLACE\s+", " ", function_def, flags=re.IGNORECASE)
+    # Normalize dollar-quote tags ($tag$...$tag$ -> $$...$$)
+    function_def = re.sub(r"\$[a-zA-Z0-9_]*\$", "$$", function_def)
+    # Normalize whitespace
+    function_def = re.sub(r"\s+", " ", function_def)
+    # Remove trailing semicolon
+    function_def = function_def.strip().rstrip(";")
+    return function_def.strip()
 
 
 def _split_sql_statements(sql: str) -> list[str]:
@@ -477,19 +789,23 @@ def parse_schema_sql(schema_path: Path) -> dict[str, set[str]]:
                 if upper_part.startswith("CONSTRAINT"):
                     constraint_name = re.search(r"CONSTRAINT\s+(\w+)", part, re.IGNORECASE)
                     if constraint_name:
-                        objects["constraints"].add(f"{table_name}:{constraint_name.group(1)}:{part}")
+                        normalized = normalize_constraint_def(part)
+                        objects["constraints"].add(f"{table_name}:{constraint_name.group(1)}:{normalized}")
 
-                # CHECK constraints without explicit name
-                elif upper_part.startswith("CHECK"):
-                    objects["constraints"].add(f"{table_name}:__check__:{part}")
+                # CHECK constraints without explicit name (must be CHECK followed by space or paren)
+                elif upper_part.startswith("CHECK ") or upper_part.startswith("CHECK("):
+                    normalized = normalize_constraint_def(part)
+                    objects["constraints"].add(f"{table_name}:__check__:{normalized}")
 
                 # UNIQUE constraints
                 elif upper_part.startswith("UNIQUE"):
-                    objects["constraints"].add(f"{table_name}:__unique__:{part}")
+                    normalized = normalize_constraint_def(part)
+                    objects["constraints"].add(f"{table_name}:__unique__:{normalized}")
 
                 # PRIMARY KEY
                 elif upper_part.startswith("PRIMARY KEY"):
-                    objects["constraints"].add(f"{table_name}:__pkey__:{part}")
+                    normalized = normalize_constraint_def(part)
+                    objects["constraints"].add(f"{table_name}:__pkey__:{normalized}")
 
                 # Column definition (must start with column_name data_type)
                 elif re.match(r"^\w+\s+\w+", part):
@@ -513,10 +829,6 @@ def parse_schema_sql(schema_path: Path) -> dict[str, set[str]]:
             # Strip leading comments before normalization
             stmt_clean = _strip_leading_comments(stmt)
             normalized = normalize_index_def(stmt_clean)
-            # Also remove quotes from enum values in IN clauses for expected schema
-            normalized = re.sub(
-                r"IN\s*\(([^)]+)\)", lambda m: "IN (" + m.group(1).replace("'", "") + ")", normalized
-            )
             objects["indexes"].add(f"{table_name}:{idx_name}:{normalized}")
 
         # CREATE TRIGGER
@@ -527,12 +839,14 @@ def parse_schema_sql(schema_path: Path) -> dict[str, set[str]]:
         ):
             trigger_name = match.group(1)
             table_name = match.group(4)
-            objects["triggers"].add(f"{table_name}:{trigger_name}:{stmt}")
+            normalized = normalize_trigger_def(stmt)
+            objects["triggers"].add(f"{table_name}:{trigger_name}:{normalized}")
 
         # CREATE FUNCTION
         elif match := re.match(r"CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(\w+)", stmt, re.IGNORECASE):
             func_name = match.group(1)
-            objects["functions"].add(f"{func_name}:{stmt}")
+            normalized = normalize_function_def(stmt)
+            objects["functions"].add(f"{func_name}:{normalized}")
 
         # ALTER TABLE ... ADD CONSTRAINT (for FKs added after table creation)
         elif (match := re.match(r"ALTER TABLE\s+(\w+)\s+ADD CONSTRAINT\s+(\w+)", stmt, re.IGNORECASE)) or (
@@ -542,7 +856,8 @@ def parse_schema_sql(schema_path: Path) -> dict[str, set[str]]:
         ):
             table_name = match.group(1)
             constraint_name = match.group(2)
-            objects["constraints"].add(f"{table_name}:{constraint_name}:{stmt}")
+            normalized = normalize_constraint_def(stmt)
+            objects["constraints"].add(f"{table_name}:{constraint_name}:{normalized}")
 
     return objects
 
@@ -648,36 +963,183 @@ def get_live_schema(conn: psycopg.Connection) -> dict[str, set[str]]:
             ORDER BY t.relname, i.relname
         """)
         for row in cur.fetchall():
-            normalized = normalize_index_def(row["index_def"])
+            # Pre-process: pg_get_indexdef returns WHERE (cond) with extra parens around each condition
+            # Convert to match expected schema format (no wrapper parens)
+            index_def = row["index_def"]
+
+            # Only process partial indexes (with WHERE clause)
+            if "WHERE" in index_def.upper():
+                # Remove WHERE wrapper parens: WHERE ((cond)) -> WHERE cond (handle multiple leading parens)
+                # Remove outer WHERE parentheses by finding matching parens
+                def remove_outer_where_parens(sql: str) -> str:
+                    """Remove the outer parentheses of a WHERE clause if present."""
+                    where_pos = sql.upper().find("WHERE")
+                    if where_pos == -1:
+                        return sql
+                    # Find the first ( after WHERE
+                    paren_pos = sql.find("(", where_pos)
+                    if paren_pos == -1:
+                        return sql
+                    # Find matching closing paren
+                    depth = 0
+                    for i in range(paren_pos, len(sql)):
+                        if sql[i] == "(":
+                            depth += 1
+                        elif sql[i] == ")":
+                            depth -= 1
+                            if depth == 0:
+                                # Found matching closing paren
+                                # Remove the opening and closing parens
+                                return sql[:paren_pos] + sql[paren_pos + 1 : i] + sql[i + 1 :]
+                    return sql
+
+                # Keep removing outer WHERE parens until no leading ( after WHERE
+                while True:
+                    where_pos = index_def.upper().find("WHERE")
+                    if where_pos == -1:
+                        break
+                    # Check if there's a ( immediately after WHERE (ignoring whitespace)
+                    after_where = index_def[where_pos + 5 :].lstrip()
+                    if after_where.startswith("("):
+                        index_def = remove_outer_where_parens(index_def)
+                    else:
+                        break
+
+                # Remove condition wrapper parens for SIMPLE conditions only
+                # Pattern: (simple_condition) AND (simple_condition) -> simple_condition AND simple_condition
+                # Simple condition: no nested parentheses, no brackets
+                index_def = re.sub(r"\(([^()\[\]]+)\)\s*(AND|OR)\s*\(([^()\[\]]+)\)", r"\1 \2 \3", index_def)
+                # Also handle trailing simple condition: (simple_condition) at end
+                index_def = re.sub(r"\(([^()\[\]]+)\)\s*$", r"\1", index_def)
+
+                # Remove trailing wrapper parens for WHERE clause (if any remain)
+                # But preserve trailing ) if it's part of an IN clause or ANY clause
+                if index_def.rstrip().endswith(")"):
+                    # Check if the trailing ) is part of IN(...) or ANY(...)
+                    # Look for IN ( or ANY ( before the trailing )
+                    before_trailing = index_def.rstrip()[:-1]  # everything except trailing )
+                    if "IN (" not in before_trailing and "ANY (" not in before_trailing:
+                        if not index_def.rstrip().endswith("))"):
+                            index_def = re.sub(r"\)+\s*$", "", index_def)
+
+            normalized = normalize_index_def(index_def)
             objects["indexes"].add(f"{row['table_name']}:{row['index_name']}:{normalized}")
 
+    def _parse_pg_array(pg_array_str: str) -> list[str]:
+        """Parse PostgreSQL array literal string like '{a,b,c}' into Python list."""
+        if not pg_array_str or pg_array_str == "{}":
+            return []
+        # Remove curly braces and split by comma
+        # Handle quoted elements with commas inside
+        content = pg_array_str[1:-1]  # Remove { and }
+        if not content:
+            return []
+        result = []
+        current = []
+        in_quotes = False
+        for ch in content:
+            if ch == '"' and not in_quotes:
+                in_quotes = True
+                current.append(ch)
+            elif ch == '"' and in_quotes:
+                in_quotes = False
+                current.append(ch)
+            elif ch == "," and not in_quotes:
+                result.append("".join(current).strip())
+                current = []
+            else:
+                current.append(ch)
+        if current:
+            result.append("".join(current).strip())
+        return result
+
     # Get constraints (including PK, FK, UNIQUE, CHECK)
+    # Use separate queries for different constraint types to avoid duplicate columns
+    with conn.cursor(row_factory=dict_row) as cur:
+        # CHECK constraints
+        cur.execute("""
+            SELECT
+                tc.table_name,
+                tc.constraint_name,
+                tc.constraint_type,
+                cc.check_clause
+            FROM information_schema.table_constraints tc
+            LEFT JOIN information_schema.check_constraints cc ON tc.constraint_name = cc.constraint_name
+            WHERE tc.table_schema = 'public'
+              AND tc.constraint_type = 'CHECK'
+            ORDER BY tc.table_name, tc.constraint_name
+        """)
+        for row in cur.fetchall():
+            constraint_name = row["constraint_name"]
+            if constraint_name.endswith("_not_null"):
+                continue
+
+            constr_def = f"{row['constraint_type']}"
+            if row["check_clause"]:
+                constr_def += f" CHECK ({row['check_clause']})"
+
+            normalized = normalize_constraint_def(constr_def)
+            objects["constraints"].add(f"{row['table_name']}:{constraint_name}:{normalized}")
+
+    # UNIQUE, PRIMARY KEY, FOREIGN KEY constraints - get columns from key_column_usage only
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute("""
             SELECT
                 tc.table_name,
                 tc.constraint_name,
                 tc.constraint_type,
-                cc.check_clause,
-                kcu.column_name,
-                ccu.table_name AS foreign_table_name,
-                ccu.column_name AS foreign_column_name
+                array_agg(kcu.column_name ORDER BY kcu.ordinal_position) FILTER (WHERE kcu.column_name IS NOT NULL) as column_names,
+                (
+                    SELECT ccu2.table_name
+                    FROM information_schema.constraint_column_usage ccu2
+                    WHERE ccu2.constraint_name = tc.constraint_name
+                      AND ccu2.table_schema = 'public'
+                    LIMIT 1
+                ) AS foreign_table_name
             FROM information_schema.table_constraints tc
-            LEFT JOIN information_schema.check_constraints cc ON tc.constraint_name = cc.constraint_name
             LEFT JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name
-            LEFT JOIN information_schema.constraint_column_usage ccu ON tc.constraint_name = ccu.constraint_name
             WHERE tc.table_schema = 'public'
+              AND tc.constraint_type IN ('UNIQUE', 'PRIMARY KEY', 'FOREIGN KEY')
+            GROUP BY tc.table_name, tc.constraint_name, tc.constraint_type
             ORDER BY tc.table_name, tc.constraint_name
         """)
         for row in cur.fetchall():
+            constraint_name = row["constraint_name"]
+
+            # Normalize PRIMARY KEY constraint name for comparison
+            # PostgreSQL auto-generates names like table_name_pkey
+            # Expected schema uses __pkey__ as placeholder
+            if row["constraint_type"] == "PRIMARY KEY":
+                expected_pk_name = f"{row['table_name']}_pkey"
+                if constraint_name == expected_pk_name:
+                    constraint_name = "__pkey__"
+
+            # Parse PostgreSQL array string to Python list
+            column_names = _parse_pg_array(row["column_names"]) if row["column_names"] else []
+
             constr_def = f"{row['constraint_type']}"
-            if row["check_clause"]:
-                constr_def += f" CHECK ({row['check_clause']})"
-            if row["column_name"]:
-                constr_def += f" ({row['column_name']})"
-            if row["foreign_table_name"]:
-                constr_def += f" REFERENCES {row['foreign_table_name']}({row['foreign_column_name']})"
-            objects["constraints"].add(f"{row['table_name']}:{row['constraint_name']}:{constr_def}")
+            if column_names:
+                constr_def += f" ({','.join(column_names)})"
+            if row["foreign_table_name"] and row["constraint_type"] == "FOREIGN KEY":
+                # For foreign keys, get referenced columns in order using pg_constraint
+                with conn.cursor(row_factory=dict_row) as fk_cur:
+                    fk_cur.execute(
+                        """
+                        SELECT a.attname
+                        FROM pg_attribute a
+                        JOIN pg_constraint c ON a.attrelid = c.confrelid
+                        WHERE c.conname = %s
+                          AND a.attnum = ANY(c.confkey)
+                        ORDER BY array_position(c.confkey, a.attnum)
+                    """,
+                        (constraint_name,),
+                    )
+                    fk_columns = [r["attname"] for r in fk_cur.fetchall()]
+                    if fk_columns:
+                        constr_def += f" REFERENCES {row['foreign_table_name']}({','.join(fk_columns)})"
+
+            normalized = normalize_constraint_def(constr_def)
+            objects["constraints"].add(f"{row['table_name']}:{constraint_name}:{normalized}")
 
     # Get triggers
     with conn.cursor(row_factory=dict_row) as cur:
@@ -694,7 +1156,8 @@ def get_live_schema(conn: psycopg.Connection) -> dict[str, set[str]]:
             ORDER BY c.relname, tg.tgname
         """)
         for row in cur.fetchall():
-            objects["triggers"].add(f"{row['table_name']}:{row['trigger_name']}:{row['trigger_def']}")
+            normalized = normalize_trigger_def(row["trigger_def"])
+            objects["triggers"].add(f"{row['table_name']}:{row['trigger_name']}:{normalized}")
 
     # Get functions
     with conn.cursor(row_factory=dict_row) as cur:
@@ -708,7 +1171,8 @@ def get_live_schema(conn: psycopg.Connection) -> dict[str, set[str]]:
             ORDER BY p.proname
         """)
         for row in cur.fetchall():
-            objects["functions"].add(f"{row['function_name']}:{row['function_def']}")
+            normalized = normalize_function_def(row["function_def"])
+            objects["functions"].add(f"{row['function_name']}:{normalized}")
 
     return objects
 

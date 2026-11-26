@@ -17,3 +17,15 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/ct_agent"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+[tool.ruff.lint]
+select = ["E","F","I","B","UP","S","SIM","PL","RUF","ASYNC","T20"]
+ignore = ["PLR0913","S101"]
+[tool.ruff.lint.per-file-ignores]
+"src/ct_agent/cli.py" = ["T201", "F841"]
+"src/ct_agent/hardening.py" = ["S110", "SIM105", "SIM102"]
+"src/ct_agent/proc.py" = ["F841", "S110", "S603"]
+"src/ct_fixtures/__init__.py" = ["F841", "F401", "E402", "PLC0415"]

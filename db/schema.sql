@@ -10,6 +10,14 @@ BEGIN
     RETURN NEW;
 END $$;
 
+CREATE FUNCTION audit_logs_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF current_setting('codetrust.allow_audit_purge', true) = 'on' AND TG_OP = 'DELETE' THEN
+        RETURN OLD;                                                   -- retention job only (sets the GUC locally)
+    END IF;
+    RAISE EXCEPTION 'audit_logs is append-only' USING ERRCODE = 'insufficient_privilege';
+END $$;
+
 -- ---------- enums ------------------------------------------------------------------
 CREATE TYPE account_type        AS ENUM ('USER', 'ORGANIZATION');
 CREATE TYPE org_role            AS ENUM ('OWNER', 'ADMIN', 'MEMBER');

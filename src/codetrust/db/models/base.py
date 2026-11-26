@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import enum
 from datetime import datetime
+from enum import StrEnum
 from uuid import UUID, uuid4
 
 from sqlalchemy import DateTime, func
@@ -38,34 +38,34 @@ class UUIDMixin:
 
 
 # Enum types mapped to PostgreSQL enums
-class AccountType(str, enum.Enum):
+class AccountType(StrEnum):
     USER = "USER"
     ORGANIZATION = "ORGANIZATION"
 
 
-class OrgRole(str, enum.Enum):
+class OrgRole(StrEnum):
     OWNER = "OWNER"
     ADMIN = "ADMIN"
     MEMBER = "MEMBER"
 
 
-class RepositorySelection(str, enum.Enum):
+class RepositorySelection(StrEnum):
     ALL = "ALL"
     SELECTED = "SELECTED"
 
 
-class GateMode(str, enum.Enum):
+class GateMode(StrEnum):
     POINT = "POINT"
     LOWER_BOUND = "LOWER_BOUND"
 
 
-class PRState(str, enum.Enum):
+class PRState(StrEnum):
     OPEN = "OPEN"
     CLOSED = "CLOSED"
     MERGED = "MERGED"
 
 
-class TriggerType(str, enum.Enum):
+class TriggerType(StrEnum):
     WEBHOOK_OPENED = "WEBHOOK_OPENED"
     WEBHOOK_SYNCHRONIZE = "WEBHOOK_SYNCHRONIZE"
     WEBHOOK_REOPENED = "WEBHOOK_REOPENED"
@@ -74,7 +74,7 @@ class TriggerType(str, enum.Enum):
     CHECK_RERUN = "CHECK_RERUN"
 
 
-class AnalysisStatus(str, enum.Enum):
+class AnalysisStatus(StrEnum):
     QUEUED = "QUEUED"
     CLONING = "CLONING"
     TRIAGING = "TRIAGING"
@@ -91,14 +91,14 @@ class AnalysisStatus(str, enum.Enum):
     CANCELLED = "CANCELLED"
 
 
-class RiskTier(str, enum.Enum):
+class RiskTier(StrEnum):
     SKIP = "SKIP"
     LOW = "LOW"
     MEDIUM = "MEDIUM"
     HIGH = "HIGH"
 
 
-class DynamicMode(str, enum.Enum):
+class DynamicMode(StrEnum):
     NONE_LOW_RISK = "NONE_LOW_RISK"
     NONE_FORK_POLICY = "NONE_FORK_POLICY"
     NONE_UNSUPPORTED = "NONE_UNSUPPORTED"
@@ -107,26 +107,26 @@ class DynamicMode(str, enum.Enum):
     FULL_EVIDENCE = "FULL_EVIDENCE"
 
 
-class DimensionState(str, enum.Enum):
+class DimensionState(StrEnum):
     EVALUATED = "EVALUATED"
     NOT_APPLICABLE = "NOT_APPLICABLE"
     UNAVAILABLE = "UNAVAILABLE"
 
 
-class CheckConclusion(str, enum.Enum):
+class CheckConclusion(StrEnum):
     SUCCESS = "SUCCESS"
     FAILURE = "FAILURE"
     NEUTRAL = "NEUTRAL"
 
 
-class ReportStatus(str, enum.Enum):
+class ReportStatus(StrEnum):
     PENDING = "PENDING"
     POSTED = "POSTED"
     FAILED = "FAILED"
     SKIPPED = "SKIPPED"
 
 
-class Severity(str, enum.Enum):
+class Severity(StrEnum):
     CRITICAL = "CRITICAL"
     HIGH = "HIGH"
     MEDIUM = "MEDIUM"
@@ -134,14 +134,14 @@ class Severity(str, enum.Enum):
     INFO = "INFO"
 
 
-class ConfidenceTier(str, enum.Enum):
+class ConfidenceTier(StrEnum):
     LOW = "LOW"
     MEDIUM = "MEDIUM"
     HIGH = "HIGH"
     VERIFIED = "VERIFIED"
 
 
-class FindingSource(str, enum.Enum):
+class FindingSource(StrEnum):
     SEMGREP = "SEMGREP"
     BANDIT = "BANDIT"
     LLM = "LLM"
@@ -150,14 +150,14 @@ class FindingSource(str, enum.Enum):
     DUPLICATION = "DUPLICATION"
 
 
-class DetectionMode(str, enum.Enum):
+class DetectionMode(StrEnum):
     TAINT = "TAINT"
     PATTERN = "PATTERN"
     API_MISUSE = "API_MISUSE"
     EXECUTION = "EXECUTION"
 
 
-class FindingCategory(str, enum.Enum):
+class FindingCategory(StrEnum):
     INJECTION = "INJECTION"
     AUTHN_AUTHZ = "AUTHN_AUTHZ"
     CRYPTO = "CRYPTO"
@@ -175,7 +175,7 @@ class FindingCategory(str, enum.Enum):
     OTHER = "OTHER"
 
 
-class FindingStatus(str, enum.Enum):
+class FindingStatus(StrEnum):
     OPEN = "OPEN"
     SUPPRESSED_LLM = "SUPPRESSED_LLM"
     FALSE_POSITIVE = "FALSE_POSITIVE"
@@ -184,13 +184,13 @@ class FindingStatus(str, enum.Enum):
     NOT_REPRODUCED = "NOT_REPRODUCED"
 
 
-class LLMVerdict(str, enum.Enum):
+class LLMVerdict(StrEnum):
     TRUE_POSITIVE = "TRUE_POSITIVE"
     FALSE_POSITIVE = "FALSE_POSITIVE"
     UNCERTAIN = "UNCERTAIN"
 
 
-class ArtifactType(str, enum.Enum):
+class ArtifactType(StrEnum):
     GENERATED_TEST = "GENERATED_TEST"
     EXPLOIT_PROBE = "EXPLOIT_PROBE"
     SANDBOX_EXECUTION = "SANDBOX_EXECUTION"
@@ -200,7 +200,7 @@ class ArtifactType(str, enum.Enum):
     STATIC_RAW_OUTPUT = "STATIC_RAW_OUTPUT"
 
 
-class ExecutionOutcome(str, enum.Enum):
+class ExecutionOutcome(StrEnum):
     PASSED = "PASSED"
     FAILED_ASSERTION = "FAILED_ASSERTION"
     FAILED_EXCEPTION = "FAILED_EXCEPTION"
@@ -212,14 +212,14 @@ class ExecutionOutcome(str, enum.Enum):
     SANDBOX_ERROR = "SANDBOX_ERROR"
 
 
-class MutationRunStatus(str, enum.Enum):
+class MutationRunStatus(StrEnum):
     COMPLETED = "COMPLETED"
     TIMED_OUT = "TIMED_OUT"
     SKIPPED = "SKIPPED"
     FAILED = "FAILED"
 
 
-class MutantStatus(str, enum.Enum):
+class MutantStatus(StrEnum):
     KILLED = "KILLED"
     SURVIVED = "SURVIVED"
     TIMEOUT = "TIMEOUT"
@@ -227,28 +227,28 @@ class MutantStatus(str, enum.Enum):
     NOT_RUN = "NOT_RUN"
 
 
-class WebhookStatus(str, enum.Enum):
+class WebhookStatus(StrEnum):
     RECEIVED = "RECEIVED"
     ENQUEUED = "ENQUEUED"
     IGNORED = "IGNORED"
     FAILED = "FAILED"
 
 
-class AuditActorType(str, enum.Enum):
+class AuditActorType(StrEnum):
     USER = "USER"
     SYSTEM = "SYSTEM"
     GITHUB = "GITHUB"
     WORKER = "WORKER"
 
 
-class LLMPurpose(str, enum.Enum):
+class LLMPurpose(StrEnum):
     TRIAGE = "TRIAGE"
     TEST_GEN = "TEST_GEN"
     PROBE_GEN = "PROBE_GEN"
     PATCH_GEN = "PATCH_GEN"
 
 
-class LLMCAllStatus(str, enum.Enum):
+class LLMCAllStatus(StrEnum):
     OK = "OK"
     SCHEMA_INVALID = "SCHEMA_INVALID"
     REFUSED = "REFUSED"
