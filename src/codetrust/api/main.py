@@ -1,9 +1,8 @@
 """FastAPI application factory for CodeTrust."""
 
-from typing import Any
-
 from fastapi import FastAPI
 
+from codetrust.api.routes import health, webhooks
 from codetrust.db import close_db, init_db
 
 
@@ -25,13 +24,9 @@ def create_app() -> FastAPI:
     async def shutdown() -> None:
         close_db()
 
-    @app.get("/healthz")
-    async def healthz() -> dict[str, Any]:
-        return {"status": "ok", "version": "0.1.0"}
-
-    @app.get("/readyz")
-    async def readyz() -> dict[str, Any]:
-        return {"status": "ready", "checks": {}}
+    # Include routes
+    app.include_router(health.router)
+    app.include_router(webhooks.router)
 
     return app
 

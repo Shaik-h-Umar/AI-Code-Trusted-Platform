@@ -19,10 +19,16 @@ class Settings(BaseSettings):
 
     # ---- General ----
     app_env: str = Field(default="dev", alias="APP_ENV")
+    app_version: str = Field(default="0.1.0", alias="APP_VERSION")
     app_base_url: str = Field(default="http://localhost:8000", alias="APP_BASE_URL")
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")
     engine_version: str = Field(default="0.1.0", alias="ENGINE_VERSION")
     auto_enable_repos: bool = Field(default=False, alias="AUTO_ENABLE_REPOS")
+
+    @property
+    def environment(self) -> str:
+        """Return the environment name (alias for app_env)."""
+        return self.app_env
 
     # ---- Database ----
     db_host: str = Field(default="postgres", alias="DB_HOST")
