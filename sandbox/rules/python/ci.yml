@@ -1,0 +1,22 @@
+rules:
+  - id: CT-CI-PRT-001
+    languages: [yaml]
+    mode: pattern
+    severity: ERROR
+    message: "pull_request_target with checkout of PR head (CWE-913)."
+    pattern-either:
+      - pattern: |
+          on:
+            pull_request_target:
+              types: [...]
+        - pattern: |
+            on:
+              pull_request_target:
+    pattern-not:
+      - pattern: |
+          uses: actions/checkout@v4
+          with:
+            ref: ${{ github.event.pull_request.head.sha }}
+    metadata:
+      cwe: ["CWE-913"]
+      codetrust: { mode: pattern, severity: HIGH, category: CI_CONFIG }

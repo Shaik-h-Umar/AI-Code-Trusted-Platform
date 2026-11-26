@@ -11,6 +11,7 @@ bootstrap:       ## install deps (Python 3.12), create env + secrets dir, build 
 	$(UV) sync --all-packages --python 3.12
 	cp -n .env.example .env || true
 	mkdir -p secrets && chmod 700 secrets
+	chcon -t container_file_t secrets/* 2>/dev/null || true
 	$(MAKE) seccomp sandbox-image
 
 seccomp:         ## generate sandbox seccomp profile from vendored moby default

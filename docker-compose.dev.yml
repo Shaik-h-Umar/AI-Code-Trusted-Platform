@@ -1,0 +1,36 @@
+# Development overrides for docker-compose.yml
+# Usage: podman-compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+
+services:
+  api:
+    read_only: false
+    command: [ "uvicorn", "codetrust.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--reload" ]
+    volumes:
+      - "./src:/app/src:ro"
+      - "./packages/ct-agent/src:/app/packages/ct-agent/src:ro"
+    environment:
+      AUTO_ENABLE_REPOS: "true"
+      LOG_LEVEL: "DEBUG"
+
+  worker:
+    read_only: false
+    command: [ "codetrust-worker" ]
+    volumes:
+      - "./src:/app/src:ro"
+      - "./packages/ct-agent/src:/app/packages/ct-agent/src:ro"
+      - "${SANDBOX_SOCKET_DIR:?set to /run/user/1000}:/run/sandbox:ro"
+      - "/var/lib/codetrust:/var/lib/codetrust"
+    environment:
+      AUTO_ENABLE_REPOS: "true"
+      LOG_LEVEL: "DEBUG"
+      # For macOS/Windows dev machines using Docker Desktop:
+      # CONTAINER_BIN: "docker"
+      # SANDBOX_DOCKER_HOST: "unix:///run/user/$(id -u)/docker.sock"
+
+  postgres:
+    # Expose postgres port for local debugging tools
+    ports: [ "127.0.0.1:5432:5432" ]
+
+  egress-proxy:
+    # Expose proxy port for debugging
+    ports: [ "127.0.0.1:8888:8888" ]

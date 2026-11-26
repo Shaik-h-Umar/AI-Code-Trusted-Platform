@@ -1,0 +1,45 @@
+rules:
+  - id: CT-PY-PATH-001
+    languages: [python]
+    mode: taint
+    severity: ERROR
+    message: "User-controlled data reaches a file operation without path normalization (CWE-22)."
+    pattern-sources:
+      - pattern: request.args.get(...)
+      - pattern: request.form[...]
+      - pattern: request.json
+      - patterns:
+          - pattern: def $F(..., $X, ...): ...
+          - focus-metavariable: $X
+    pattern-sanitizers:
+      - pattern: os.path.normpath(...)
+      - pattern: os.path.join($BASE, ...)  # when BASE is constant
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: open(...)
+              - pattern: Path(...)
+              - pattern: send_file(...)
+              - pattern: os.remove(...)
+          - focus-metavariable: $Q
+    metadata:
+      cwe: ["CWE-22"]
+      codetrust: { mode: taint, severity: HIGH, category: FILE_IO }
+
+  - id: CT-PY-TARSLIP-001
+    languages: [python]
+    mode: pattern
+    severity: ERROR
+    message: "tarfile/zipfile extractall without member validation (CWE-22)."
+    pattern-either:
+      - pattern: $T.extractall(...)
+      - pattern: $Z.extractall(...)
+    metavariable-regex:
+      metavariable: $T
+      regex: ".*[Tt]ar.*"
+    metavariable-regex:
+      metavariable: $Z
+      regex: ".*[Zz]ip.*"
+    metadata:
+      cwe: ["CWE-22"]
+      codetrust: { mode: pattern, severity: HIGH, category: FILE_IO }

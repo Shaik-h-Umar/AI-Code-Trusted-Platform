@@ -1,0 +1,15 @@
+# Domain allowlist for CodeTrust egress proxy
+# One extended regex per line (ERE syntax)
+# FilterDefaultDeny is enabled - only these domains are allowed
+
+^github\.com$
+^api\.github\.com$
+^codeload\.github\.com$
+^api\.anthropic\.com$
+^integrate\.api\.nvidia\.com$
+^pypi\.org$
+^files\.pythonhosted\.org$
+^api\.osv\.dev$
+
+# Add OpenAI host only if LLM_PROVIDER=openai is enabled
+# ^api\.openai\.com$

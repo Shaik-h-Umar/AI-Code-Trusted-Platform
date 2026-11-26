@@ -1,0 +1,74 @@
+rules:
+  - id: CT-PY-SQLI-001
+    languages: [python]
+    mode: taint
+    severity: ERROR
+    message: "User-controlled data reaches a SQL execution call via string building (CWE-89)."
+    pattern-sources:
+      - pattern: request.args.get(...)
+      - pattern: request.form[...]
+      - pattern: request.json
+      - pattern: request.GET.get(...)
+      - patterns:
+          - pattern: def $F(..., $X, ...): ...
+          - focus-metavariable: $X
+    pattern-sanitizers:
+      - pattern: int(...)
+      - pattern: uuid.UUID(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $C.execute($Q, ...)
+              - pattern: $C.executemany($Q, ...)
+              - pattern: text($Q)
+              - pattern: $M.objects.raw($Q, ...)
+          - focus-metavariable: $Q
+    metadata:
+      cwe: ["CWE-89"]
+      codetrust: { mode: taint, severity: HIGH, category: INJECTION }
+
+  - id: CT-PY-CMDI-001
+    languages: [python]
+    mode: taint
+    severity: ERROR
+    message: "User-controlled data reaches a command execution call (CWE-78)."
+    pattern-sources:
+      - pattern: request.args.get(...)
+      - pattern: request.form[...]
+      - pattern: request.json
+      - patterns:
+          - pattern: def $F(..., $X, ...): ...
+          - focus-metavariable: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: subprocess.run(..., shell=True)
+              - pattern: os.system(...)
+              - pattern: os.popen(...)
+          - focus-metavariable: $Q
+    metadata:
+      cwe: ["CWE-78"]
+      codetrust: { mode: taint, severity: CRITICAL, category: INJECTION }
+
+  - id: CT-PY-EVAL-001
+    languages: [python]
+    mode: taint
+    severity: ERROR
+    message: "User-controlled data reaches eval/exec/compile (CWE-95)."
+    pattern-sources:
+      - pattern: request.args.get(...)
+      - pattern: request.form[...]
+      - pattern: request.json
+      - patterns:
+          - pattern: def $F(..., $X, ...): ...
+          - focus-metavariable: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: eval(...)
+              - pattern: exec(...)
+              - pattern: compile(...)
+          - focus-metavariable: $Q
+    metadata:
+      cwe: ["CWE-95"]
+      codetrust: { mode: taint, severity: CRITICAL, category: INJECTION }

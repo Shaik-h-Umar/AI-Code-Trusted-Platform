@@ -1,0 +1,38 @@
+rules:
+  - id: CT-PY-SSRF-001
+    languages: [python]
+    mode: taint
+    severity: ERROR
+    message: "User-controlled data reaches an outbound HTTP request (CWE-918)."
+    pattern-sources:
+      - pattern: request.args.get(...)
+      - pattern: request.form[...]
+      - pattern: request.json
+      - patterns:
+          - pattern: def $F(..., $X, ...): ...
+          - focus-metavariable: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: requests.get(...)
+              - pattern: requests.post(...)
+              - pattern: httpx.get(...)
+              - pattern: httpx.post(...)
+              - pattern: urllib.request.urlopen(...)
+          - focus-metavariable: $Q
+    metadata:
+      cwe: ["CWE-918"]
+      codetrust: { mode: taint, severity: HIGH, category: SSRF }
+
+  - id: CT-PY-TLS-001
+    languages: [python]
+    mode: pattern
+    severity: ERROR
+    message: "TLS verification disabled (CWE-295)."
+    pattern-either:
+      - pattern: verify=False
+      - pattern: check_hostname=False
+      - pattern: ssl.CERT_NONE
+    metadata:
+      cwe: ["CWE-295"]
+      codetrust: { mode: API_MISUSE, severity: HIGH, category: CRYPTO, precise: true }

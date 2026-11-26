@@ -1,0 +1,117 @@
+name: codetrust
+
+x-app: &app
+  build: { context: ., dockerfile: Dockerfile }
+  image: ghcr.io/${GHCR_OWNER:-local}/codetrust:${IMAGE_TAG:-dev}
+  env_file: .env
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [ "/tmp:size=64m,noexec,nosuid,nodev" ]
+  cap_drop: [ ALL ]
+  security_opt: [ "no-new-privileges:true" ]
+  user: "10000:10000"
+
+services:
+  postgres:
+    image: docker.io/library/postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: codetrust
+      POSTGRES_USER: codetrust_owner
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_owner_password
+    secrets: [ db_owner_password ]
+    volumes: [ "pgdata:/var/lib/postgresql/data" ]
+    networks: [ ct_data ]
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U codetrust_owner -d codetrust" ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    <<: *app
+    restart: "no"
+    command: [ "alembic", "upgrade", "head" ]
+    secrets: [ db_migrator_password ]
+    depends_on: { postgres: { condition: service_healthy } }
+    networks: [ ct_data ]
+
+  api:
+    <<: *app
+    command: [ "uvicorn", "codetrust.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers" ]
+    secrets: [ db_app_password, github_webhook_secret, github_oauth_client_secret, session_signing_key, field_encryption_keys ]
+    depends_on:
+      postgres: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    environment:
+      HTTPS_PROXY: "http://egress-proxy:8888"
+      NO_PROXY: "postgres,localhost"
+    networks: [ ct_data, ct_egress, ct_edge ]
+    healthcheck:
+      test: [ "CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/healthz')" ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  worker:
+    <<: *app
+    command: [ "codetrust-worker" ]
+    secrets: [ db_app_password, github_app_private_key, llm_api_key, field_encryption_keys ]
+    depends_on:
+      postgres: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    environment:
+      HTTPS_PROXY: "http://egress-proxy:8888"
+      NO_PROXY: "postgres,localhost"
+      SANDBOX_DOCKER_HOST: "unix:///run/sandbox/podman.sock"
+      CONTAINER_BIN: "podman"
+    volumes:
+      - "${SANDBOX_SOCKET_DIR:?set to /run/user/1000}:/run/sandbox:ro"   # rootless podman socket of user ct-sandbox (prod) or your user (dev)
+      - "/var/lib/codetrust:/var/lib/codetrust"                                          # workspaces + wheelhouse (same host path inside)
+    tmpfs: [ "/tmp:size=256m,nosuid,nodev" ]
+    networks: [ ct_data, ct_egress ]
+
+  egress-proxy:
+    build: ./deploy/proxy                           # alpine + tinyproxy, config/allowlist bind-mounted below
+    restart: unless-stopped
+    volumes:
+      - "./deploy/tinyproxy.conf:/etc/tinyproxy/tinyproxy.conf:ro"
+      - "./deploy/tinyproxy.allowlist:/etc/tinyproxy/allowlist:ro"
+    ports: [ "127.0.0.1:8888:8888" ]                # reachable by the rootless fetcher via the slirp gateway (see note)
+    networks: [ ct_egress, ct_outbound ]
+
+  caddy:
+    image: docker.io/library/caddy:2-alpine
+    profiles: [ prod ]
+    restart: unless-stopped
+    ports: [ "80:80", "443:443" ]
+    volumes: [ "./deploy/Caddyfile:/etc/caddy/Caddyfile:ro", "caddy_data:/data" ]
+    depends_on: [ api ]
+    networks: [ ct_edge, ct_outbound ]
+
+  tunnel:
+    image: docker.io/cloudflare/cloudflared:latest
+    profiles: [ tunnel ]
+    command: [ "tunnel", "--no-autoupdate", "--url", "http://api:8000" ]
+    networks: [ ct_edge, ct_outbound ]
+
+networks:
+  ct_data:     { internal: true }                    # postgres, api, worker, migrate — no internet
+  ct_egress:   { internal: true }                    # api/worker ↔ egress-proxy only
+  ct_edge:     {}                                    # caddy ↔ api
+  ct_outbound: {}                                    # proxy/caddy to internet
+
+volumes:
+  pgdata: {}
+  caddy_data: {}
+
+secrets:
+  db_owner_password:           { file: ./secrets/db_owner_password }
+  db_migrator_password:        { file: ./secrets/db_migrator_password }
+  db_app_password:             { file: ./secrets/db_app_password }
+  github_app_private_key:      { file: ./secrets/github_app_private_key.pem }
+  github_webhook_secret:       { file: ./secrets/github_webhook_secret }
+  github_oauth_client_secret:  { file: ./secrets/github_oauth_client_secret }
+  llm_api_key:                 { file: ./secrets/llm_api_key }
+  session_signing_key:         { file: ./secrets/session_signing_key }
+  field_encryption_keys:       { file: ./secrets/field_encryption_keys }

@@ -591,7 +591,9 @@ Conventions: code blocks are **normative interfaces and algorithms** (real signa
 # codetrust/github/signature.py
 import hmac, hashlib
 
+
 class SignatureError(Exception): ...
+
 
 def verify_signature(secret: bytes, raw_body: bytes, header: str | None) -> None:
     """Raises SignatureError. MUST be called on the exact raw bytes received."""
@@ -606,24 +608,34 @@ def verify_signature(secret: bytes, raw_body: bytes, header: str | None) -> None
 # codetrust/api/routers/webhooks.py  (shape of the handler)
 @router.post("/webhooks/github", status_code=202)
 def github_webhook(request: Request, db: Session = Depends(get_db)):
-    raw = request.state.raw_body            # captured by middleware BEFORE JSON parsing; hard cap 5 MiB
+    raw = request.state.raw_body  # captured by middleware BEFORE JSON parsing; hard cap 5 MiB
     event = request.headers.get("X-GitHub-Event")
     delivery = request.headers.get("X-GitHub-Delivery")
     try:
         verify_signature(settings.webhook_secret_bytes, raw, request.headers.get("X-Hub-Signature-256"))
     except SignatureError as e:
-        audit.record(db, action="webhook.signature_invalid", details={"reason": str(e)}, ip=request.client.host)
-        raise HTTPException(401, "invalid signature")        # rate-limited per IP (§8)
-    if event is None or not valid_uuid(delivery): raise HTTPException(400, "missing headers")
-    if event == "ping": return {"status": "pong"}
-    payload = json.loads(raw)                                 # only AFTER signature verification
+        audit.record(
+            db, action="webhook.signature_invalid", details={"reason": str(e)}, ip=request.client.host
+        )
+        raise HTTPException(401, "invalid signature")  # rate-limited per IP (§8)
+    if event is None or not valid_uuid(delivery):
+        raise HTTPException(400, "missing headers")
+    if event == "ping":
+        return {"status": "pong"}
+    payload = json.loads(raw)  # only AFTER signature verification
     with db.begin():
-        inserted = webhook_repo.insert_if_absent(db, delivery_id=delivery, event=event,
-                       action=payload.get("action"), installation_id=payload.get("installation", {}).get("id"),
-                       payload_sha256=sha256(raw).hexdigest(), summary=summarize(event, payload))
+        inserted = webhook_repo.insert_if_absent(
+            db,
+            delivery_id=delivery,
+            event=event,
+            action=payload.get("action"),
+            installation_id=payload.get("installation", {}).get("id"),
+            payload_sha256=sha256(raw).hexdigest(),
+            summary=summarize(event, payload),
+        )
         if not inserted:
             return JSONResponse({"status": "duplicate"}, status_code=200)
-        outcome = router.dispatch(db, event, payload, delivery)   # may enqueue an analysis run
+        outcome = router.dispatch(db, event, payload, delivery)  # may enqueue an analysis run
         webhook_repo.mark(db, delivery, outcome.status, outcome.reason, outcome.run_id)
     return {"status": outcome.status, "run_id": str(outcome.run_id) if outcome.run_id else None}
 ```
@@ -652,25 +664,30 @@ Rules:
 # codetrust/github/app_auth.py
 class InstallationTokenProvider:
     """Short-lived, repo-scoped tokens. Held in process memory only. Never logged, never persisted."""
+
     REFRESH_MARGIN = timedelta(minutes=5)
 
     def __init__(self, app_id: int, private_key_pem: SecretStr, http: httpx.Client): ...
 
     def _app_jwt(self) -> str:
         now = int(time.time())
-        return jwt.encode({"iat": now - 60, "exp": now + 540, "iss": str(self.app_id)},
-                          self._key(), algorithm="RS256")       # 10-minute max per GitHub
+        return jwt.encode(
+            {"iat": now - 60, "exp": now + 540, "iss": str(self.app_id)}, self._key(), algorithm="RS256"
+        )  # 10-minute max per GitHub
 
-    def get(self, installation_id: int, repository_ids: list[int],
-            permissions: Mapping[str, str] = DEFAULT_PERMS) -> InstallationToken:
+    def get(
+        self, installation_id: int, repository_ids: list[int], permissions: Mapping[str, str] = DEFAULT_PERMS
+    ) -> InstallationToken:
         key = (installation_id, tuple(sorted(repository_ids)), tuple(sorted(permissions.items())))
         with self._lock:
             tok = self._cache.get(key)
             if tok and tok.expires_at - utcnow() > self.REFRESH_MARGIN:
                 return tok
-            resp = self._http.post(f"/app/installations/{installation_id}/access_tokens",
-                       headers={"Authorization": f"Bearer {self._app_jwt()}"},
-                       json={"repository_ids": repository_ids, "permissions": dict(permissions)})
+            resp = self._http.post(
+                f"/app/installations/{installation_id}/access_tokens",
+                headers={"Authorization": f"Bearer {self._app_jwt()}"},
+                json={"repository_ids": repository_ids, "permissions": dict(permissions)},
+            )
             resp.raise_for_status()
             d = resp.json()
             tok = InstallationToken(token=SecretStr(d["token"]), expires_at=parse_dt(d["expires_at"]))
@@ -732,19 +749,24 @@ annotations: [{path, start_line, end_line, annotation_level: notice|warning|fail
 ```python
 # codetrust/reporting/sanitize.py
 import re
+
 _URL = re.compile(r"https?://\S+|www\.\S+", re.I)
 _IMG = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 _HTML = re.compile(r"<[^>]{0,200}>")
 _MENTION = re.compile(r"(?<![\w`])@([A-Za-z0-9][A-Za-z0-9-]{0,38})")
 
+
 def sanitize_llm_text(s: str, max_len: int = 600) -> str:
-    s = _IMG.sub("", s); s = _HTML.sub("", s); s = _URL.sub("[link removed]", s)
-    s = _MENTION.sub(lambda m: "@\u200b" + m.group(1), s)       # defuse @mentions (no pings)
+    s = _IMG.sub("", s)
+    s = _HTML.sub("", s)
+    s = _URL.sub("[link removed]", s)
+    s = _MENTION.sub(lambda m: "@\u200b" + m.group(1), s)  # defuse @mentions (no pings)
     return re.sub(r"\s+", " ", s).strip()[:max_len]
+
 
 def fence(code: str, lang: str = "") -> str:
     longest = max((len(m) for m in re.findall(r"`+", code)), default=0)
-    ticks = "`" * max(3, longest + 1)                             # cannot be closed from inside
+    ticks = "`" * max(3, longest + 1)  # cannot be closed from inside
     return f"{ticks}{lang}\n{code}\n{ticks}"
 ```
 
@@ -820,18 +842,20 @@ Permissions: workspace owned by worker user, directories `0750`, files `0640`; s
 ```python
 @dataclass(frozen=True)
 class FileChange:
-    path: str; old_path: str | None
-    status: Literal["A","M","D","R"]
-    added_lines: frozenset[int]          # line numbers on HEAD side
-    removed_lines: frozenset[int]        # line numbers on BASE side
-    hunks: tuple[Hunk, ...]              # (old_start, old_len, new_start, new_len, removed_text[], added_text[])
+    path: str
+    old_path: str | None
+    status: Literal["A", "M", "D", "R"]
+    added_lines: frozenset[int]  # line numbers on HEAD side
+    removed_lines: frozenset[int]  # line numbers on BASE side
+    hunks: tuple[Hunk, ...]  # (old_start, old_len, new_start, new_len, removed_text[], added_text[])
     is_binary: bool
+
 
 class DiffMap:
     @staticmethod
     def parse(unified_zero_diff: str) -> "DiffMap": ...
-    def right_lines(self, path: str) -> frozenset[int]: ...      # lines valid for inline PR comments
-    def touched_spans(self, path: str) -> list[tuple[int,int]]: ... # merged [start,end] head-side ranges
+    def right_lines(self, path: str) -> frozenset[int]: ...  # lines valid for inline PR comments
+    def touched_spans(self, path: str) -> list[tuple[int, int]]: ...  # merged [start,end] head-side ranges
 ```
 
 Parsing uses `--no-renames` (renames appear as D+A: simpler and conservative). Edge cases: deleted files (no HEAD lines; contribute `removed_guard` signals only), binary files (`is_binary`, ignored), mode-only changes (ignored), > 300 changed files → sort by file risk and analyze the top 300, mark remaining `skipped_files` (coverage penalty), `\ No newline at end of file` lines ignored.
@@ -844,16 +868,20 @@ Tree-sitter parsing runs inside an **analyzer container** (`ct-agent triage`), b
 @dataclass(frozen=True)
 class FunctionFeatures:
     file_path: str
-    qualname: str                    # "Class.method" / "outer.<locals>.inner"
-    start_line: int; end_line: int   # HEAD side
+    qualname: str  # "Class.method" / "outer.<locals>.inner"
+    start_line: int
+    end_line: int  # HEAD side
     changed_lines: int
     cyclomatic: int
     decorators: tuple[str, ...]
-    calls: tuple[str, ...]           # dotted callee names, e.g. "cursor.execute", "subprocess.run"
-    sink_flags: SinkFlags            # sql_nonconst, sql_const, exec_or_deser, crypto, file_io_nonconst, file_io_const, net, net_nonconst_url
-    has_arith_binop: bool; money_tokens: bool
-    removed_guard_count: int         # from diff: removed lines matching guard regex within the BASE-side span of this function
-    parse_error: bool                # tree-sitter ERROR/MISSING node inside the span
+    calls: tuple[str, ...]  # dotted callee names, e.g. "cursor.execute", "subprocess.run"
+    sink_flags: SinkFlags  # sql_nonconst, sql_const, exec_or_deser, crypto, file_io_nonconst, file_io_const, net, net_nonconst_url
+    has_arith_binop: bool
+    money_tokens: bool
+    removed_guard_count: (
+        int  # from diff: removed lines matching guard regex within the BASE-side span of this function
+    )
+    parse_error: bool  # tree-sitter ERROR/MISSING node inside the span
 ```
 
 Cyclomatic complexity = 1 + count of `if_statement`, `elif_clause`, `for_statement`, `while_statement`, `except_clause`, `boolean_operator`, `conditional_expression`, `case_clause`, comprehension `if_clause`/`for_in_clause`, `assert_statement`.
@@ -898,10 +926,10 @@ Cyclomatic complexity = 1 + count of `if_statement`, `elif_clause`, `for_stateme
 def pr_risk(file_scores: list[int], func_scores: list[FuncScore]) -> tuple[int, Tier]:
     base = max([*file_scores, *[f.score for f in func_scores]], default=0)
     heavy = sum(1 for f in func_scores if f.score >= 35)
-    bonus = min(15, 5 * max(0, heavy - 1))                 # many risky functions in one PR
+    bonus = min(15, 5 * max(0, heavy - 1))  # many risky functions in one PR
     floor = max((o.floor for o in repo.risk_path_overrides.matching(changed_paths)), default=0)
     score = min(100, max(base + bonus, floor))
-    return score, tier(score)       # <15 SKIP | 15–34 LOW | 35–59 MEDIUM | ≥60 HIGH
+    return score, tier(score)  # <15 SKIP | 15–34 LOW | 35–59 MEDIUM | ≥60 HIGH
 ```
 
 Static findings re-escalate after `STATIC_SCANNING`: a function containing an in-diff `MEDIUM` taint finding gets `+20` (rescored; tier may rise to HIGH), re-selecting probe targets.
@@ -926,26 +954,47 @@ Edge cases: renamed-and-modified files (D+A → treated as new file: all functio
 ### 4.3.1 Unified `RawFinding`
 
 ```python
-class Severity(StrEnum):  CRITICAL="CRITICAL"; HIGH="HIGH"; MEDIUM="MEDIUM"; LOW="LOW"; INFO="INFO"
-class FindingSource(StrEnum): SEMGREP="SEMGREP"; BANDIT="BANDIT"; LLM="LLM"; SANDBOX="SANDBOX"; DEPENDENCY="DEPENDENCY"; DUPLICATION="DUPLICATION"
-class DetectionMode(StrEnum): TAINT="TAINT"; PATTERN="PATTERN"; API_MISUSE="API_MISUSE"; EXECUTION="EXECUTION"
+class Severity(StrEnum):
+    CRITICAL = "CRITICAL"
+    HIGH = "HIGH"
+    MEDIUM = "MEDIUM"
+    LOW = "LOW"
+    INFO = "INFO"
+
+
+class FindingSource(StrEnum):
+    SEMGREP = "SEMGREP"
+    BANDIT = "BANDIT"
+    LLM = "LLM"
+    SANDBOX = "SANDBOX"
+    DEPENDENCY = "DEPENDENCY"
+    DUPLICATION = "DUPLICATION"
+
+
+class DetectionMode(StrEnum):
+    TAINT = "TAINT"
+    PATTERN = "PATTERN"
+    API_MISUSE = "API_MISUSE"
+    EXECUTION = "EXECUTION"
+
 
 class RawFinding(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
     source: FindingSource
-    rule_id: str                           # "CT-PY-SQLI-001" | "B602" | "OSV-GHSA-..."
-    cwe_ids: tuple[str, ...] = ()          # "CWE-89"
+    rule_id: str  # "CT-PY-SQLI-001" | "B602" | "OSV-GHSA-..."
+    cwe_ids: tuple[str, ...] = ()  # "CWE-89"
     mode: DetectionMode
     severity: Severity
-    tool_confidence: Literal["HIGH","MEDIUM","LOW"] | None = None
+    tool_confidence: Literal["HIGH", "MEDIUM", "LOW"] | None = None
     category: FindingCategory
     file_path: str
-    line_start: int = Field(ge=1); line_end: int = Field(ge=1)
+    line_start: int = Field(ge=1)
+    line_end: int = Field(ge=1)
     function_qualname: str | None = None
     message: str = Field(max_length=2000)
     snippet: str = Field(max_length=2048)  # truncated source lines
-    raw: dict[str, Any]                    # original tool JSON (size-capped 16 KiB)
-    in_diff: bool = False                  # set by DiffScoper
+    raw: dict[str, Any]  # original tool JSON (size-capped 16 KiB)
+    in_diff: bool = False  # set by DiffScoper
 ```
 
 ### 4.3.2 Normalization & scoping
@@ -1041,14 +1090,18 @@ Output schema (forced tool call):
 ```python
 class TriageVerdict(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    finding_fingerprint: str                       # must echo one of the supplied fingerprints
-    verdict: Literal["TRUE_POSITIVE","FALSE_POSITIVE","UNCERTAIN"]
+    finding_fingerprint: str  # must echo one of the supplied fingerprints
+    verdict: Literal["TRUE_POSITIVE", "FALSE_POSITIVE", "UNCERTAIN"]
     confidence: float = Field(ge=0, le=1)
     rationale: str = Field(max_length=400)
-    evidence_lines: list[int] = Field(max_length=5)  # must lie within the supplied excerpt, else verdict := UNCERTAIN
-    probe_worthy: bool                             # is a runtime reproduction plausible? (only used for HIGH tier)
+    evidence_lines: list[int] = Field(
+        max_length=5
+    )  # must lie within the supplied excerpt, else verdict := UNCERTAIN
+    probe_worthy: bool  # is a runtime reproduction plausible? (only used for HIGH tier)
 
-class TriageBatch(BaseModel): verdicts: list[TriageVerdict] = Field(max_length=5)
+
+class TriageBatch(BaseModel):
+    verdicts: list[TriageVerdict] = Field(max_length=5)
 ```
 
 Apply rules (`triage/apply.py`) — these implement invariant **I1**:
@@ -1077,25 +1130,29 @@ Three sub-phases, all executed through the same `SandboxRunner` (§4.5). Names i
 
 ```python
 class ContextBundle(BaseModel):
-    target: TargetFunction                  # file, qualname, span, source, diff hunks
+    target: TargetFunction  # file, qualname, span, source, diff hunks
     class_signature: str | None
-    imports_and_constants: str              # ≤ 60 lines
-    callees_same_file: list[str]            # 1-hop, ≤ 3 sources, ≤ 40 lines each
-    callers_in_repo: list[CallSite]         # ≤ 3 (name-based symbol index)
-    existing_test_examples: list[str]       # ≤ 2 files, ≤ 120 lines each (style, fixtures)
-    uncovered_lines: list[int]              # from baseline coverage ∩ changed lines
-    available_fixtures: list[str]           # conftest fixtures + ct_fixtures plugin
-    token_estimate: int                     # hard ceiling 6 000
+    imports_and_constants: str  # ≤ 60 lines
+    callees_same_file: list[str]  # 1-hop, ≤ 3 sources, ≤ 40 lines each
+    callers_in_repo: list[CallSite]  # ≤ 3 (name-based symbol index)
+    existing_test_examples: list[str]  # ≤ 2 files, ≤ 120 lines each (style, fixtures)
+    uncovered_lines: list[int]  # from baseline coverage ∩ changed lines
+    available_fixtures: list[str]  # conftest fixtures + ct_fixtures plugin
+    token_estimate: int  # hard ceiling 6 000
+
 
 class GeneratedTest(BaseModel):
-    name: str                               # pytest function name, ^test_[a-z0-9_]{3,80}$
-    kind: Literal["REGRESSION","PROPERTY","BOUNDARY","NEGATIVE"]
-    targets_lines: list[int]                # claimed lines (verified later by coverage)
-    oracle_basis: Literal["DOCSTRING","TYPE_HINTS","EXISTING_TEST","NAMING","DIFF_INTENT","OBSERVED_BEHAVIOR"]
+    name: str  # pytest function name, ^test_[a-z0-9_]{3,80}$
+    kind: Literal["REGRESSION", "PROPERTY", "BOUNDARY", "NEGATIVE"]
+    targets_lines: list[int]  # claimed lines (verified later by coverage)
+    oracle_basis: Literal[
+        "DOCSTRING", "TYPE_HINTS", "EXISTING_TEST", "NAMING", "DIFF_INTENT", "OBSERVED_BEHAVIOR"
+    ]
+
 
 class GeneratedTestSet(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    module_source: str = Field(max_length=12000)   # a complete pytest module
+    module_source: str = Field(max_length=12000)  # a complete pytest module
     tests: list[GeneratedTest] = Field(min_length=1, max_length=8)
     assumptions: list[str] = Field(max_length=5)
 ```
@@ -1189,12 +1246,12 @@ Eligible findings: `MEDIUM` findings, or `LOW` findings with LLM `probe_worthy=t
 class ExploitProbe(BaseModel):
     model_config = ConfigDict(extra="forbid")
     finding_fingerprint: str
-    cwe: Literal["CWE-89","CWE-78","CWE-22","CWE-502","CWE-918"]
+    cwe: Literal["CWE-89", "CWE-78", "CWE-22", "CWE-502", "CWE-918"]
     module_source: str = Field(max_length=8000)
-    payload: str = Field(max_length=500)                   # recorded as exploit_payload
-    security_property: str = Field(max_length=300)         # e.g. "user input never changes SQL structure"
-    expected_failure: Literal["ASSERTION","EXPECTED_EXCEPTION"]
-    expected_exception: str | None                         # dotted name, only if EXPECTED_EXCEPTION
+    payload: str = Field(max_length=500)  # recorded as exploit_payload
+    security_property: str = Field(max_length=300)  # e.g. "user input never changes SQL structure"
+    expected_failure: Literal["ASSERTION", "EXPECTED_EXCEPTION"]
+    expected_exception: str | None  # dotted name, only if EXPECTED_EXCEPTION
     fixtures_used: list[str]
 ```
 
@@ -1234,24 +1291,28 @@ The final "evidence run" in `SANDBOX_EXECUTING` also executes the retained gener
 ```python
 @dataclass(frozen=True)
 class SandboxRequest:
-    op: Literal["triage","scan","prepare","run-tests","mutate","apply-patch-check"]
+    op: Literal["triage", "scan", "prepare", "run-tests", "mutate", "apply-patch-check"]
     run_id: UUID
-    workspace: Path                 # mounted :ro at /repo
-    wheelhouse: Path | None         # mounted :ro at /wheelhouse
-    stdin_payload: dict             # JSON, ≤ 2 MiB (generated test sources, spec, limits)
-    timeout_s: int                  # hard wall clock enforced by HOST
-    limits: ResourceLimits = ResourceLimits()   # cpus=1.5, memory_mb=1024, pids=256, tmp_mb=512, nofile=1024, fsize_mb=64
-    purpose: str                    # for labels/logging
+    workspace: Path  # mounted :ro at /repo
+    wheelhouse: Path | None  # mounted :ro at /wheelhouse
+    stdin_payload: dict  # JSON, ≤ 2 MiB (generated test sources, spec, limits)
+    timeout_s: int  # hard wall clock enforced by HOST
+    limits: ResourceLimits = (
+        ResourceLimits()
+    )  # cpus=1.5, memory_mb=1024, pids=256, tmp_mb=512, nofile=1024, fsize_mb=64
+    purpose: str  # for labels/logging
+
 
 @dataclass(frozen=True)
 class SandboxResult:
-    outcome: Literal["OK","TIMEOUT","OOM_KILLED","OUTPUT_TRUNCATED","SANDBOX_ERROR","PROTOCOL_ERROR"]
+    outcome: Literal["OK", "TIMEOUT", "OOM_KILLED", "OUTPUT_TRUNCATED", "SANDBOX_ERROR", "PROTOCOL_ERROR"]
     exit_code: int | None
     duration_ms: int
-    result: dict | None             # parsed nonce-framed JSON from ct-agent (validated by Pydantic per op)
-    stdout_tail: str                # redacted, ≤ 64 KiB
-    stderr_tail: str                # redacted, ≤ 64 KiB
+    result: dict | None  # parsed nonce-framed JSON from ct-agent (validated by Pydantic per op)
+    stdout_tail: str  # redacted, ≤ 64 KiB
+    stderr_tail: str  # redacted, ≤ 64 KiB
     image_digest: str
+
 
 class SandboxRunner(Protocol):
     def run(self, req: SandboxRequest) -> SandboxResult: ...
@@ -1422,6 +1483,7 @@ Reference implementation (executed against the worked examples below; lives in `
 WEIGHTS = {"E": 0.35, "M": 0.25, "S": 0.20, "C": 0.10, "D": 0.10}
 PRIOR, SIGMA_PRIOR, Z, VERIFIED_CAP = 50.0, 25.0, 1.96, 49
 
+
 @dataclass(frozen=True)
 class Dim:
     state: Literal["EVALUATED", "NOT_APPLICABLE", "UNAVAILABLE"]
@@ -1429,31 +1491,37 @@ class Dim:
     coverage: float = 1.0
     sigma: float = 0.0
 
+
 def wilson_halfwidth(k: int, n: int, z: float = Z) -> float:
-    if n == 0: return 0.5
-    p = k / n; denom = 1 + z*z/n
-    return z * math.sqrt(p*(1-p)/n + z*z/(4*n*n)) / denom
+    if n == 0:
+        return 0.5
+    p = k / n
+    denom = 1 + z * z / n
+    return z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
+
 
 def sigma_from_proportion(k: int, n: int) -> float:
     return 100.0 * wilson_halfwidth(k, n) / Z
 
+
 def trust_score(dims: dict[str, Dim], verified_present: bool) -> ScoreResult | None:
     active = {k: d for k, d in dims.items() if d.state != "NOT_APPLICABLE"}
-    if not active: return None                          # nothing evaluable (e.g. only ignored files) → no score, Check Run = neutral
+    if not active:
+        return None  # nothing evaluable (e.g. only ignored files) → no score, Check Run = neutral
     wsum = sum(WEIGHTS[k] for k in active)
     t = var = 0.0
     for k, d in active.items():
         w = WEIGHTS[k] / wsum
         c = d.coverage if d.state == "EVALUATED" else 0.0
         s = d.score if (d.score is not None and c > 0) else PRIOR
-        s_eff = c*s + (1-c)*PRIOR
-        t += w*s_eff
-        var += w*w * ((c*d.sigma)**2 + ((1-c)*SIGMA_PRIOR)**2)
+        s_eff = c * s + (1 - c) * PRIOR
+        t += w * s_eff
+        var += w * w * ((c * d.sigma) ** 2 + ((1 - c) * SIGMA_PRIOR) ** 2)
     delta = max(1, math.ceil(Z * math.sqrt(var)))
     capped = min(t, VERIFIED_CAP) if verified_present else t
     score = round(capped)
     hi_cap = VERIFIED_CAP if verified_present else 100
-    return ScoreResult(score, delta, max(0, score-delta), min(hi_cap, score+delta), raw=t)
+    return ScoreResult(score, delta, max(0, score - delta), min(hi_cap, score + delta), raw=t)
 ```
 
 **Worked examples** (computed by the reference implementation):
@@ -3480,16 +3548,39 @@ ENTRYPOINT ["ct-agent"]
 """Derive the sandbox seccomp profile from Docker's default profile by REMOVING extra syscalls.
 Usage: gen_seccomp.py <moby-default.json> <out.json>
 Removing a syscall from every `names` list makes it fall through to defaultAction (SCMP_ACT_ERRNO)."""
+
 import json, sys
 
 EXTRA_DENY = {
-    "ptrace", "process_vm_readv", "process_vm_writev",        # cross-process memory access
-    "io_uring_setup", "io_uring_enter", "io_uring_register",  # large kernel attack surface
-    "bpf", "perf_event_open", "userfaultfd",                  # LPE-prone
-    "unshare", "setns", "mount", "umount2", "pivot_root",     # namespace/mount manipulation
-    "kexec_load", "kexec_file_load", "init_module", "finit_module", "delete_module",
-    "reboot", "swapon", "swapoff", "acct", "quotactl", "keyctl", "add_key", "request_key",
+    "ptrace",
+    "process_vm_readv",
+    "process_vm_writev",  # cross-process memory access
+    "io_uring_setup",
+    "io_uring_enter",
+    "io_uring_register",  # large kernel attack surface
+    "bpf",
+    "perf_event_open",
+    "userfaultfd",  # LPE-prone
+    "unshare",
+    "setns",
+    "mount",
+    "umount2",
+    "pivot_root",  # namespace/mount manipulation
+    "kexec_load",
+    "kexec_file_load",
+    "init_module",
+    "finit_module",
+    "delete_module",
+    "reboot",
+    "swapon",
+    "swapoff",
+    "acct",
+    "quotactl",
+    "keyctl",
+    "add_key",
+    "request_key",
 }
+
 
 def main(src: str, dst: str) -> None:
     profile = json.load(open(src))
@@ -3502,6 +3593,7 @@ def main(src: str, dst: str) -> None:
     profile["syscalls"] = [b for b in profile["syscalls"] if b["names"]]
     json.dump(profile, open(dst, "w"), indent=2)
     print(f"wrote {dst}; removed {len(removed)} syscalls: {sorted(removed)}")
+
 
 if __name__ == "__main__":
     main(sys.argv[1], sys.argv[2])

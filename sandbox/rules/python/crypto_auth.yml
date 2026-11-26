@@ -1,0 +1,62 @@
+rules:
+  - id: CT-PY-CRYPTO-001
+    languages: [python]
+    mode: pattern
+    severity: WARNING
+    message: "Use of weak cryptographic primitives (CWE-327/328)."
+    pattern-either:
+      - pattern: hashlib.md5(...)
+      - pattern: hashlib.sha1(...)
+      - pattern: DES.new(...)
+      - pattern: AES.new(..., mode=AES.MODE_ECB)
+    metadata:
+      cwe: ["CWE-327", "CWE-328"]
+      codetrust: { mode: pattern, severity: MEDIUM, category: CRYPTO }
+
+  - id: CT-PY-CRYPTO-002
+    languages: [python]
+    mode: pattern
+    severity: WARNING
+    message: "Use of random module for cryptographic purposes (CWE-330)."
+    pattern-either:
+      - pattern: random.random()
+      - pattern: random.randint(...)
+      - pattern: random.choice(...)
+    metavariable-regex:
+      metavariable: $X
+      regex: ".*[Tt]oken.*|.*[Ss]ecret.*|.*[Kk]ey.*"
+    metadata:
+      cwe: ["CWE-330"]
+      codetrust: { mode: pattern, severity: MEDIUM, category: CRYPTO }
+
+  - id: CT-PY-JWT-001
+    languages: [python]
+    mode: pattern
+    severity: ERROR
+    message: "JWT signature verification disabled (CWE-347)."
+    pattern-either:
+      - pattern: jwt.decode(..., verify_signature=False)
+      - pattern: jwt.decode(..., algorithms=None)
+    metadata:
+      cwe: ["CWE-347"]
+      codetrust: { mode: API_MISUSE, severity: CRITICAL, category: AUTHN_AUTHZ, precise: true }
+
+  - id: CT-PY-AUTHZ-001
+    languages: [python]
+    mode: pattern
+    severity: WARNING
+    message: "Route/handler added without auth decorator (CWE-862)."
+    pattern: |
+      def $F(...):
+        ...
+    pattern-not:
+      - pattern: |
+          @$DECORATOR
+          def $F(...):
+            ...
+    metavariable-regex:
+      metavariable: $DECORATOR
+      regex: ".*(login_required|permission|auth|require|protected|admin|scope).*"
+    metadata:
+      cwe: ["CWE-862"]
+      codetrust: { mode: pattern, severity: HIGH, category: AUTHN_AUTHZ }

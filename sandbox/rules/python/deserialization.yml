@@ -1,0 +1,43 @@
+rules:
+  - id: CT-PY-DESER-001
+    languages: [python]
+    mode: taint
+    severity: ERROR
+    message: "User-controlled data reaches unsafe deserialization (CWE-502)."
+    pattern-sources:
+      - pattern: request.args.get(...)
+      - pattern: request.form[...]
+      - pattern: request.json
+      - patterns:
+          - pattern: def $F(..., $X, ...): ...
+          - focus-metavariable: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: pickle.loads(...)
+              - pattern: marshal.loads(...)
+              - pattern: yaml.load(..., Loader=yaml.Loader)
+              - pattern: yaml.load(...)  # default Loader is unsafe
+          - focus-metavariable: $Q
+    pattern-sanitizers:
+      - pattern: yaml.safe_load(...)
+    metadata:
+      cwe: ["CWE-502"]
+      codetrust: { mode: taint, severity: CRITICAL, category: DESERIALIZATION }
+
+  - id: CT-PY-XXE-001
+    languages: [python]
+    mode: pattern
+    severity: ERROR
+    message: "XML parser with entity resolution enabled (CWE-611)."
+    pattern-either:
+      - pattern: xml.etree.ElementTree.parse(...)
+      - pattern: lxml.etree.parse(...)
+      - pattern: xml.etree.ElementTree.fromstring(...)
+      - pattern: lxml.etree.fromstring(...)
+    pattern-not:
+      - pattern: defusedxml.ElementTree.parse(...)
+      - pattern: defusedxml.ElementTree.fromstring(...)
+    metadata:
+      cwe: ["CWE-611"]
+      codetrust: { mode: API_MISUSE, severity: HIGH, category: DESERIALIZATION }
