@@ -2,14 +2,19 @@
 
 from collections.abc import Generator
 from contextlib import contextmanager
+from contextvars import ContextVar
+from uuid import UUID
 
-from sqlalchemy import Engine, create_engine
+from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from codetrust.config import get_settings
 
 _engine: Engine | None = None
 _session_factory: sessionmaker[Session] | None = None
+
+# Context variable for current tenant (org_id) - used for RLS
+_current_org_id: ContextVar[UUID | None] = ContextVar("current_org_id", default=None)
 
 
 def get_engine() -> Engine:
@@ -39,11 +44,57 @@ def get_session_factory() -> sessionmaker[Session]:
     return _session_factory
 
 
+def set_current_org_id(org_id: UUID | None) -> None:
+    """Set the current organization ID for RLS policies."""
+    _current_org_id.set(org_id)
+
+
+def get_current_org_id() -> UUID | None:
+    """Get the current organization ID."""
+    return _current_org_id.get()
+
+
+@contextmanager
+def set_tenant_context(org_id: UUID) -> Generator[None, None, None]:
+    """Context manager to set tenant context for RLS.
+
+    Sets app.current_org_id session variable for the duration of the context.
+    This is used by PostgreSQL RLS policies to filter rows by organization.
+    """
+    token = _current_org_id.set(org_id)
+    try:
+        yield
+    finally:
+        _current_org_id.reset(token)
+
+
 @contextmanager
 def get_db() -> Generator[Session, None, None]:
-    """Context manager for database sessions."""
+    """Context manager for database sessions with automatic tenant context."""
+    session = get_session_factory()()
+    org_id = _current_org_id.get()
+    try:
+        if org_id is not None:
+            # Set the tenant context for RLS policies
+            session.execute(text("SET LOCAL app.current_org_id = :org_id"), {"org_id": str(org_id)})
+        yield session
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
+
+
+@contextmanager
+def get_db_with_tenant(org_id: UUID) -> Generator[Session, None, None]:
+    """Context manager for database sessions with explicit tenant context.
+
+    Use this when you need to override the current tenant context.
+    """
     session = get_session_factory()()
     try:
+        session.execute(text("SET LOCAL app.current_org_id = :org_id"), {"org_id": str(org_id)})
         yield session
         session.commit()
     except Exception:
