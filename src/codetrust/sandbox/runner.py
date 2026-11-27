@@ -391,6 +391,16 @@ class SandboxRunner:
         except Exception as e:
             logger.warning("container_cleanup_failed", error=str(e))
 
+    def healthcheck(self) -> bool:
+        """Check if sandbox runtime (Podman/Docker) is available and responsive."""
+        try:
+            client = podman.PodmanClient(base_url=self.config.docker_host)
+            client.ping()
+            client.close()  # type: ignore[no-untyped-call]
+            return True
+        except Exception:
+            return False
+
 
 async def create_sandbox_runner() -> SandboxRunner:
     """Factory function to create a SandboxRunner with settings."""

@@ -1,9 +1,24 @@
 """FastAPI application factory for CodeTrust."""
 
+from contextlib import asynccontextmanager
+from typing import AsyncGenerator
+
 from fastapi import FastAPI
 
-from codetrust.api.routes import health, webhooks
+from codetrust.api.routes import health, metrics, webhooks
 from codetrust.db import close_db, init_db
+from codetrust.observability.logging import configure_logging
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    """Application lifespan handler."""
+    # Startup
+    configure_logging()
+    init_db()
+    yield
+    # Shutdown
+    close_db()
 
 
 def create_app() -> FastAPI:
@@ -14,19 +29,13 @@ def create_app() -> FastAPI:
         docs_url="/docs",
         redoc_url="/redoc",
         openapi_url="/openapi.json",
+        lifespan=lifespan,
     )
-
-    @app.on_event("startup")
-    async def startup() -> None:
-        init_db()
-
-    @app.on_event("shutdown")
-    async def shutdown() -> None:
-        close_db()
 
     # Include routes
     app.include_router(health.router)
     app.include_router(webhooks.router)
+    app.include_router(metrics.router)
 
     return app
 
