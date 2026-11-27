@@ -39,6 +39,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v3
       - run: uv sync --all-packages --frozen
+      - run: |
+          # Drop and recreate database to ensure clean state (service persists across jobs)
+          PGPASSWORD=ci psql -h localhost -U postgres -c "DROP DATABASE IF EXISTS codetrust;" postgres
+          PGPASSWORD=ci psql -h localhost -U postgres -c "CREATE DATABASE codetrust;" postgres
       - run: uv run alembic upgrade head
       - run: uv run pytest tests/integration -v --cov=codetrust --cov-append
   security:
@@ -64,19 +68,19 @@ jobs:
       - name: Build Sandbox image
         uses: docker/build-push-action@v5
         with:
-          context: ./sandbox
+          context: .
           file: ./sandbox/Dockerfile
           tags: codetrust-sandbox:ci
           load: true
       - name: Trivy scan API image
-        uses: aquasecurity/trivy-action@0.24.0
+        uses: aquasecurity/trivy-action@master
         with:
           image-ref: codetrust:ci
           severity: "CRITICAL,HIGH"
           exit-code: "1"
           ignore-unfixed: true
       - name: Trivy scan Sandbox image
-        uses: aquasecurity/trivy-action@0.24.0
+        uses: aquasecurity/trivy-action@master
         with:
           image-ref: codetrust-sandbox:ci
           severity: "CRITICAL"
@@ -97,5 +101,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v3
       - run: uv sync --all-packages --frozen
+      - run: |
+          # Drop and recreate database to ensure clean state (service persists across jobs)
+          PGPASSWORD=ci psql -h localhost -U postgres -c "DROP DATABASE IF EXISTS codetrust;" postgres
+          PGPASSWORD=ci psql -h localhost -U postgres -c "CREATE DATABASE codetrust;" postgres
       - run: uv run alembic upgrade head
       - run: uv run pytest tests/e2e -v

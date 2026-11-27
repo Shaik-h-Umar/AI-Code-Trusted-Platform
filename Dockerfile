@@ -20,8 +20,9 @@ WORKDIR /app
 # Install Python dependencies with uv for better caching
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
-# Copy dependency files
+# Copy dependency files and workspace packages
 COPY pyproject.toml uv.lock ./
+COPY packages/ct-agent ./packages/ct-agent
 
 # Install dependencies
 RUN uv sync --frozen --no-dev

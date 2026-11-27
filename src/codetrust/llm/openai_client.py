@@ -15,7 +15,6 @@ from typing import Any, TypeVar
 
 import httpx
 import structlog
-from openai import AsyncOpenAI
 from pydantic import BaseModel
 from tenacity import (
     AsyncRetrying,
@@ -23,6 +22,12 @@ from tenacity import (
     stop_after_attempt,
     wait_exponential_jitter,
 )
+
+# OpenAI is an optional dependency - import at runtime
+try:
+    from openai import AsyncOpenAI
+except ImportError:  # pragma: no cover
+    AsyncOpenAI = None  # type: ignore[assignment,misc]
 
 from codetrust.config import get_settings
 from codetrust.llm.protocol import (
@@ -98,6 +103,9 @@ class OpenAICompatibleClient:
 
         if not self.api_key:
             raise LLMError("LLM_API_KEY not configured")
+
+        if AsyncOpenAI is None:
+            raise LLMError("openai package not installed. Install with: pip install codetrust[openai]")
 
         # Configure HTTP client with proxy support
         proxy_url = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
