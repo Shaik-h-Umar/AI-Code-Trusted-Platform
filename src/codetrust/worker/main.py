@@ -7,9 +7,7 @@ and GitHub Check Run reporter around a clean analyzer interface.
 from __future__ import annotations
 
 import asyncio
-import shutil
 import signal
-from collections.abc import Callable, Coroutine
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -19,7 +17,6 @@ from uuid import UUID
 
 import structlog
 import uvloop
-from ct_agent.protocol import ResourceLimits, SandboxRequest
 from sqlalchemy.orm import Session
 
 from codetrust.config import get_settings
@@ -30,6 +27,7 @@ from codetrust.db.session import close_db, get_session_factory, init_db
 from codetrust.github.client import CheckRunOutput, CheckRunUpdate, close_github_client, get_github_client
 from codetrust.queue.consumer import create_consumer, create_reaper
 from codetrust.sandbox.runner import SandboxRunner
+from codetrust.worker.pipeline import PipelineResult, execute_verification_pipeline
 
 logger = structlog.get_logger(__name__)
 
@@ -268,384 +266,87 @@ class Worker:
         repo_name: str,
         pr: PullRequest,
     ) -> None:
-        """Run all analysis phases. This is the hook for Task 5's sandbox execution."""
-        PhaseFn = Callable[[PhaseContext], Coroutine[Any, Any, None]]
-        phases: list[tuple[AnalysisStatus, PhaseFn]] = [
-            (AnalysisStatus.CLONING, self._phase_cloning),
-            (AnalysisStatus.TRIAGING, self._phase_triaging),
-            (AnalysisStatus.STATIC_SCANNING, self._phase_static_scanning),
-            (AnalysisStatus.GENERATING_TESTS, self._phase_generating_tests),
-            (AnalysisStatus.MUTATION_TESTING, self._phase_mutation_testing),
-            (AnalysisStatus.SANDBOX_EXECUTING, self._phase_sandbox_executing),
-            (AnalysisStatus.SCORING, self._phase_scoring),
-            (AnalysisStatus.REPORTING, self._phase_reporting),
-        ]
+        """Run all analysis phases using the verification pipeline."""
+        logger.info("run_pipeline_start", run_id=str(run.id), worker_id=self.worker_id)
 
-        for phase_status, phase_fn in phases:
-            # Update run phase in DB
-            session_factory = get_session_factory()
-            with session_factory() as db_session:
-                db_run = db_session.get(AnalysisRun, run.id)
-                if db_run:
-                    self._consumer.advance_phase(db_session, db_run, phase_status)
-                    db_session.commit()
-
-            # Update check run output with phase info
-            await self._update_check_run_phase(
-                installation_id, owner, repo_name, run.check_run_id, phase_status
-            )
-
-            # Execute phase
-            ctx = PhaseContext(session, run, installation_id, owner, repo_name, pr)
-            await phase_fn(ctx)
-
-            # Check for shutdown
-            if not self._running:
-                raise asyncio.CancelledError("Worker shutting down")
-
-    async def _phase_cloning(self, ctx: PhaseContext) -> None:
-        """Phase 1: Clone repository at head SHA."""
-        logger.info("phase_cloning", run_id=str(ctx.run.id))
-
-        # Get PR info for cloning
-        pr = ctx.pr
-        repo = ctx.session.get(Repository, ctx.run.repository_id)
-        if not pr or not repo:
-            raise RuntimeError("Missing PR or Repository for cloning")
-
-        # Create workspace directory for this run
-        workspace_path = self.workspace_root / str(ctx.run.id)
-        workspace_path.mkdir(parents=True, exist_ok=True)
-
-        # Clone the repository (shallow clone of PR head)
-        clone_url = f"https://github.com/{repo.full_name}.git"
-        head_sha = pr.latest_head_sha
-
-        # Use git to clone with depth 1 at the specific commit
-        proc = await asyncio.create_subprocess_exec(
-            "git",
-            "clone",
-            "--depth",
-            "1",
-            "--branch",
-            head_sha,
-            clone_url,
-            str(workspace_path),
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        stdout, stderr = await proc.communicate()
-
-        if proc.returncode != 0:
-            # Fallback: clone full repo then checkout
-            logger.warning(
-                "shallow_clone_failed_fallback_full", run_id=str(ctx.run.id), stderr=stderr.decode()
-            )
-            # Remove failed shallow clone
-            shutil.rmtree(workspace_path, ignore_errors=True)
-            workspace_path.mkdir(parents=True, exist_ok=True)
-
-            proc = await asyncio.create_subprocess_exec(
-                "git",
-                "clone",
-                clone_url,
-                str(workspace_path),
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            stdout, stderr = await proc.communicate()
-
-            if proc.returncode != 0:
-                raise RuntimeError(f"Git clone failed: {stderr.decode()}")
-
-            # Checkout the specific commit
-            proc = await asyncio.create_subprocess_exec(
-                "git",
-                "checkout",
-                head_sha,
-                cwd=str(workspace_path),
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            stdout, stderr = await proc.communicate()
-
-            if proc.returncode != 0:
-                raise RuntimeError(f"Git checkout failed: {stderr.decode()}")
-
-        # Get changed files by comparing with base
-        base_sha = pr.base_sha
-        proc = await asyncio.create_subprocess_exec(
-            "git",
-            "diff",
-            "--name-only",
-            f"{base_sha}..{head_sha}",
-            cwd=str(workspace_path),
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        stdout, stderr = await proc.communicate()
-
-        changed_files = []
-        if proc.returncode == 0 and stdout:
-            changed_files = [f.strip() for f in stdout.decode().splitlines() if f.strip()]
-
-        # Store cloning results for later phases
-        ctx.run.extra_data = ctx.run.extra_data or {}
-        ctx.run.extra_data.update(
-            {
-                "workspace_path": str(workspace_path),
-                "head_sha": head_sha,
-                "base_sha": base_sha,
-                "changed_files": changed_files,
-            }
-        )
-
-        logger.info("phase_cloning_complete", run_id=str(ctx.run.id), changed_files_count=len(changed_files))
-
-    async def _phase_triaging(self, ctx: PhaseContext) -> None:
-        """Phase 2: Triaging - determine what to analyze."""
-        logger.info("phase_triaging", run_id=str(ctx.run.id))
-
-        extra_data = ctx.run.extra_data or {}
+        extra_data = run.extra_data or {}
         workspace_path_str = extra_data.get("workspace_path")
         changed_files = extra_data.get("changed_files", [])
-        head_sha = extra_data.get("head_sha", "")
-        base_sha = extra_data.get("base_sha", "")
+        head_sha = extra_data.get("head_sha", pr.latest_head_sha)
+        base_sha = extra_data.get("base_sha", pr.base_sha or "")
 
         if not workspace_path_str:
             raise RuntimeError("Missing workspace_path from cloning phase")
 
         workspace_path = Path(workspace_path_str)
 
-        # Run triage in sandbox
-        stdin_payload = {
-            "changed_files": changed_files,
-            "head_sha": head_sha,
-            "base_sha": base_sha,
-        }
-
-        request = SandboxRequest(
-            op="triage",
-            run_id=str(ctx.run.id),
-            workspace=str(workspace_path),
-            wheelhouse=None,
-            stdin_payload=stdin_payload,
-            timeout_s=60,
-            limits=ResourceLimits(
-                cpus=1.0,
-                memory_mb=512,
-                pids=128,
-                tmp_mb=256,
-                nofile=512,
-                fsize_mb=32,
-            ),
-            purpose="Triaging changes",
+        # Execute the verification pipeline
+        pipeline_result: PipelineResult = await execute_verification_pipeline(
+            session=session,
+            run_id=run.id,
+            installation_id=installation_id,
+            owner=owner,
+            repo_name=repo_name,
+            pr_id=pr.id,
+            head_sha=head_sha,
+            base_sha=base_sha,
+            workspace_path=workspace_path,
+            changed_files=changed_files,
+            extra_data=extra_data,
+            github_client=self._github_client,
+            check_run_id=run.check_run_id,
         )
 
-        result = await self.sandbox_runner.run(request, workspace_path, stdin_payload)
+        # Update run with trust score results
+        session_factory = get_session_factory()
+        with session_factory() as db_session:
+            db_run = db_session.get(AnalysisRun, run.id)
+            if db_run:
+                tsr = pipeline_result.trust_score_result
+                db_run.trust_score = tsr.trust_score
+                db_run.confidence_margin = tsr.confidence_margin
+                db_run.score_lower = tsr.score_lower
+                db_run.score_upper = tsr.score_upper
+                db_run.verified_count = tsr.verified_count
+                db_run.high_count = tsr.high_count
+                db_run.medium_count = tsr.medium_count
+                db_run.low_count = tsr.low_count
 
-        # Store triage results
-        if result.result:
-            ctx.run.extra_data["test_targets"] = result.result.get("test_targets", [])
-            ctx.run.extra_data["categories"] = result.result.get("categories", {})
-            ctx.run.extra_data["language"] = result.result.get("language", "unknown")
+                # Store dimension scores
+                for dim_key, dim_score in tsr.dimensions.items():
+                    score_attr = f"{dim_key.lower()}_score"
+                    cov_attr = f"{dim_key.lower()}_coverage"
+                    state_attr = f"{dim_key.lower()}_state"
+                    setattr(db_run, score_attr, dim_score.score)
+                    setattr(db_run, cov_attr, dim_score.coverage)
+                    setattr(db_run, state_attr, dim_score.state.value)
+
+                db_run.conclusion = CheckConclusion(pipeline_result.conclusion.upper())
+                db_session.commit()
+
+        # Update check run with final output including annotations
+        if run.check_run_id:
+            output = CheckRunOutput(
+                title=pipeline_result.check_run_output_title,
+                summary=pipeline_result.check_run_output_summary,
+                text=pipeline_result.check_run_output_text,
+                annotations=[a.__dict__ for a in pipeline_result.annotations],
+            )
+            await self._github_client.set_completed(
+                installation_id=installation_id,
+                owner=owner,
+                repo=repo_name,
+                check_run_id=run.check_run_id,
+                conclusion=pipeline_result.conclusion,
+                output=output,
+            )
 
         logger.info(
-            "phase_triaging_complete",
-            run_id=str(ctx.run.id),
-            test_targets=len(ctx.run.extra_data.get("test_targets", [])),
+            "run_pipeline_complete",
+            run_id=str(run.id),
+            trust_score=pipeline_result.trust_score_result.trust_score,
+            conclusion=pipeline_result.conclusion,
         )
-
-    async def _phase_static_scanning(self, ctx: PhaseContext) -> None:
-        """Phase 3: Static analysis (semgrep, bandit, etc.)."""
-        logger.info("phase_static_scanning", run_id=str(ctx.run.id))
-
-        extra_data = ctx.run.extra_data or {}
-        workspace_path_str = extra_data.get("workspace_path")
-
-        if not workspace_path_str:
-            raise RuntimeError("Missing workspace_path from cloning phase")
-
-        workspace_path = Path(workspace_path_str)
-
-        # Run static scan in sandbox
-        request = SandboxRequest(
-            op="scan",
-            run_id=str(ctx.run.id),
-            workspace=str(workspace_path),
-            wheelhouse=None,
-            stdin_payload={},
-            timeout_s=180,
-            limits=ResourceLimits(
-                cpus=1.5,
-                memory_mb=1024,
-                pids=256,
-                tmp_mb=512,
-                nofile=1024,
-                fsize_mb=64,
-            ),
-            purpose="Static code analysis",
-        )
-
-        result = await self.sandbox_runner.run(request, workspace_path)
-
-        # Store scan results
-        if result.result:
-            ctx.run.extra_data["static_findings"] = result.result.get("findings", [])
-            ctx.run.extra_data["static_summary"] = result.result.get("summary", {})
-
-        logger.info("phase_static_scanning_complete", run_id=str(ctx.run.id))
-
-    async def _phase_generating_tests(self, ctx: PhaseContext) -> None:
-        """Phase 4: Generate tests for dynamic verification - prepare test environment."""
-        logger.info("phase_generating_tests", run_id=str(ctx.run.id))
-
-        extra_data = ctx.run.extra_data or {}
-        workspace_path_str = extra_data.get("workspace_path")
-
-        if not workspace_path_str:
-            raise RuntimeError("Missing workspace_path from cloning phase")
-
-        workspace_path = Path(workspace_path_str)
-
-        # Run prepare in sandbox (install dependencies, setup test env)
-        request = SandboxRequest(
-            op="prepare",
-            run_id=str(ctx.run.id),
-            workspace=str(workspace_path),
-            wheelhouse=None,
-            stdin_payload={},
-            timeout_s=180,
-            limits=ResourceLimits(
-                cpus=1.5,
-                memory_mb=1024,
-                pids=256,
-                tmp_mb=512,
-                nofile=1024,
-                fsize_mb=64,
-            ),
-            purpose="Prepare test environment",
-        )
-
-        result = await self.sandbox_runner.run(request, workspace_path)
-
-        # Store prepare results
-        if result.result:
-            ctx.run.extra_data["prepare_result"] = result.result
-
-        logger.info("phase_generating_tests_complete", run_id=str(ctx.run.id))
-
-    async def _phase_mutation_testing(self, ctx: PhaseContext) -> None:
-        """Phase 5: Mutation testing."""
-        logger.info("phase_mutation_testing", run_id=str(ctx.run.id))
-
-        extra_data = ctx.run.extra_data or {}
-        workspace_path_str = extra_data.get("workspace_path")
-
-        if not workspace_path_str:
-            raise RuntimeError("Missing workspace_path from cloning phase")
-
-        workspace_path = Path(workspace_path_str)
-        test_modules = extra_data.get("test_modules", [])
-
-        # Run mutation testing in sandbox
-        request = SandboxRequest(
-            op="mutate",
-            run_id=str(ctx.run.id),
-            workspace=str(workspace_path),
-            wheelhouse=None,
-            stdin_payload={"test_modules": test_modules},
-            timeout_s=600,
-            limits=ResourceLimits(
-                cpus=2.0,
-                memory_mb=2048,
-                pids=512,
-                tmp_mb=1024,
-                nofile=1024,
-                fsize_mb=64,
-            ),
-            purpose="Mutation testing",
-        )
-
-        result = await self.sandbox_runner.run(request, workspace_path)
-
-        # Store mutation results
-        if result.result:
-            ctx.run.extra_data["mutation_result"] = result.result
-
-        logger.info("phase_mutation_testing_complete", run_id=str(ctx.run.id))
-
-    async def _phase_sandbox_executing(self, ctx: PhaseContext) -> None:
-        """Phase 6: Sandbox execution of generated tests."""
-        logger.info("phase_sandbox_executing", run_id=str(ctx.run.id))
-
-        # Get workspace path from cloning phase
-        extra_data = ctx.run.extra_data or {}
-        workspace_path_str = extra_data.get("workspace_path")
-        if not workspace_path_str:
-            raise RuntimeError("Missing workspace_path from cloning phase")
-
-        workspace_path = Path(workspace_path_str)
-        if not await asyncio.to_thread(workspace_path.exists):
-            raise RuntimeError(f"Workspace not found: {workspace_path}")
-
-        # Get test targets from triaging phase
-        test_targets = extra_data.get("test_targets", [])
-
-        # Prepare stdin payload for sandbox
-        stdin_payload = {
-            "test_targets": test_targets,
-            "coverage_threshold": 80,
-            "test_modules": extra_data.get("test_modules", []),
-        }
-
-        # Run tests in sandbox
-        request = SandboxRequest(
-            op="run-tests",
-            run_id=str(ctx.run.id),
-            workspace=str(workspace_path),
-            wheelhouse=None,
-            stdin_payload=stdin_payload,
-            timeout_s=300,
-            limits=ResourceLimits(
-                cpus=1.5,
-                memory_mb=1024,
-                pids=256,
-                tmp_mb=512,
-                nofile=1024,
-                fsize_mb=64,
-            ),
-            purpose="Execute generated tests",
-        )
-
-        result = await self.sandbox_runner.run(request, workspace_path, stdin_payload)
-
-        # Store results for scoring phase
-        ctx.run.extra_data["sandbox_result"] = {
-            "outcome": result.outcome,
-            "exit_code": result.exit_code,
-            "duration_ms": result.duration_ms,
-            "tests_run": result.result.get("tests_run") if result.result else 0,
-            "tests_passed": result.result.get("tests_passed") if result.result else 0,
-            "tests_failed": result.result.get("tests_failed") if result.result else 0,
-            "coverage": result.result.get("coverage") if result.result else 0.0,
-        }
-
-        if result.outcome != "OK":
-            logger.warning("sandbox_execution_failed", run_id=str(ctx.run.id), outcome=result.outcome)
-            # Don't raise - let scoring phase handle it
-
-        logger.info("phase_sandbox_executing_complete", run_id=str(ctx.run.id), outcome=result.outcome)
-
-    async def _phase_scoring(self, ctx: PhaseContext) -> None:
-        """Phase 7: Compute trust score."""
-        logger.info("phase_scoring", run_id=str(ctx.run.id))
-        await asyncio.sleep(0.1)
-
-    async def _phase_reporting(self, ctx: PhaseContext) -> None:
-        """Phase 8: Report results."""
-        logger.info("phase_reporting", run_id=str(ctx.run.id))
-        await asyncio.sleep(0.1)
 
     async def _update_check_run_phase(
         self,
@@ -688,7 +389,11 @@ class Worker:
         owner: str,
         repo_name: str,
     ) -> None:
-        """Complete the run and finalize check run."""
+        """Complete the run and finalize check run.
+
+        Note: The pipeline already updated the check run and stored trust scores.
+        This method just marks the run as completed in the database.
+        """
         session_factory = get_session_factory()
 
         with session_factory() as session:
@@ -700,67 +405,14 @@ class Worker:
             db_run.finished_at = datetime.now(UTC)
             if db_run.started_at:
                 db_run.duration_ms = int((db_run.finished_at - db_run.started_at).total_seconds() * 1000)
-            db_run.conclusion = CheckConclusion.SUCCESS
+            # Conclusion already set by pipeline based on gate
             db_run.locked_by = None
             db_run.locked_at = None
             db_run.heartbeat_at = None
             db_run.updated_at = datetime.now(UTC)
             session.commit()
 
-        # Build trust score output
-        output = self._build_completion_output(run)
-
-        await self._github_client.set_completed(
-            installation_id=installation_id,
-            owner=owner,
-            repo=repo_name,
-            check_run_id=run.check_run_id or 0,
-            conclusion="success",
-            output=output,
-        )
-
         logger.info("run_completed", run_id=str(run.id), trust_score=run.trust_score)
-
-    def _build_completion_output(self, run: AnalysisRun) -> CheckRunOutput:
-        """Build check run output for completed run."""
-        trust_score = run.trust_score or 0
-
-        summary_lines = [
-            f"**Trust Score: {trust_score}/100**",
-            "",
-            "**Breakdown:**",
-        ]
-
-        for dim in ["E", "M", "S", "C", "D"]:
-            score_key = f"{dim.lower()}_score"
-            cov_key = f"{dim.lower()}_coverage"
-            state_key = f"{dim.lower()}_state"
-            score = getattr(run, score_key, None)
-            coverage = getattr(run, cov_key, None)
-            state = getattr(run, state_key, None)
-            if score is not None:
-                summary_lines.append(f"- **{dim}**: {score:.1f} (coverage: {coverage:.1%}, state: {state})")
-
-        summary_lines.extend(
-            [
-                "",
-                f"**Verified findings**: {run.verified_count}",
-                f"**High severity**: {run.high_count}",
-                f"**Medium severity**: {run.medium_count}",
-                f"**Low severity**: {run.low_count}",
-            ]
-        )
-
-        return CheckRunOutput(
-            title=f"CodeTrust Analysis Complete - Trust Score: {trust_score}",
-            summary="\n".join(summary_lines),
-            text=(
-                f"Engine v{run.engine_version} | "
-                f"Rubric v{run.rubric_version} | "
-                f"Scoring v{run.scoring_version}"
-            ),
-            annotations=[],  # Would be populated from findings in Task 5
-        )
 
     async def _release_current_run(
         self,

@@ -7,9 +7,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
-
-from codetrust.sandbox.runner import SandboxConfig, SandboxRunner, SandboxTimeoutError
 from ct_agent.protocol import ResourceLimits, SandboxRequest, SandboxResult
+
+from codetrust.sandbox.runner import SandboxConfig, SandboxError, SandboxRunner
 
 
 class TestSandboxRunner:
@@ -153,9 +153,7 @@ class TestSandboxRunner:
         assert env["HOME"] == "/workspace"
 
     @pytest.mark.asyncio
-    async def test_run_timeout(
-        self, runner: SandboxRunner, sandbox_request: SandboxRequest
-    ) -> None:
+    async def test_run_timeout(self, runner: SandboxRunner, sandbox_request: SandboxRequest) -> None:
         """Test that timeout is handled correctly (returns TIMEOUT result)."""
         mock_container = MagicMock()
         # Make wait() raise TimeoutError when called in thread
@@ -165,10 +163,9 @@ class TestSandboxRunner:
         workspace_path = Path("/var/lib/codetrust/ws/test-run")
 
         with patch.object(runner, "_force_kill", new_callable=AsyncMock) as mock_force_kill:
-            with patch("pathlib.Path.mkdir"):
-                with patch("asyncio.get_event_loop") as mock_loop:
-                    mock_loop.return_value.time.side_effect = [1000.0, 1010.0]  # 10s elapsed
-                    result = await runner.run(sandbox_request, workspace_path)
+            with patch("pathlib.Path.mkdir"), patch("asyncio.get_event_loop") as mock_loop:
+                mock_loop.return_value.time.side_effect = [1000.0, 1010.0]  # 10s elapsed
+                result = await runner.run(sandbox_request, workspace_path)
 
             mock_force_kill.assert_called_once_with(mock_container)
 
@@ -179,9 +176,7 @@ class TestSandboxRunner:
         assert "timed out" in result.stderr_tail.lower()
 
     @pytest.mark.asyncio
-    async def test_run_success(
-        self, runner: SandboxRunner, sandbox_request: SandboxRequest
-    ) -> None:
+    async def test_run_success(self, runner: SandboxRunner, sandbox_request: SandboxRequest) -> None:
         """Test successful sandbox execution."""
         mock_container = MagicMock()
         mock_container.wait.return_value = {"StatusCode": 0}
@@ -191,10 +186,9 @@ class TestSandboxRunner:
 
         workspace_path = Path("/var/lib/codetrust/ws/test-run")
 
-        with patch("pathlib.Path.mkdir"):
-            with patch("asyncio.get_event_loop") as mock_loop:
-                mock_loop.return_value.time.side_effect = [1000.0, 1001.5]  # start, end
-                result = await runner.run(sandbox_request, workspace_path)
+        with patch("pathlib.Path.mkdir"), patch("asyncio.get_event_loop") as mock_loop:
+            mock_loop.return_value.time.side_effect = [1000.0, 1001.5]  # start, end
+            result = await runner.run(sandbox_request, workspace_path)
 
         assert isinstance(result, SandboxResult)
         assert result.outcome == "OK"
@@ -203,9 +197,7 @@ class TestSandboxRunner:
         mock_container.remove.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_run_oom_killed(
-        self, runner: SandboxRunner, sandbox_request: SandboxRequest
-    ) -> None:
+    async def test_run_oom_killed(self, runner: SandboxRunner, sandbox_request: SandboxRequest) -> None:
         """Test OOM killed detection."""
         mock_container = MagicMock()
         mock_container.wait.return_value = {"StatusCode": 137}
@@ -215,18 +207,15 @@ class TestSandboxRunner:
 
         workspace_path = Path("/var/lib/codetrust/ws/test-run")
 
-        with patch("pathlib.Path.mkdir"):
-            with patch("asyncio.get_event_loop") as mock_loop:
-                mock_loop.return_value.time.side_effect = [1000.0, 1001.5]
-                result = await runner.run(sandbox_request, workspace_path)
+        with patch("pathlib.Path.mkdir"), patch("asyncio.get_event_loop") as mock_loop:
+            mock_loop.return_value.time.side_effect = [1000.0, 1001.5]
+            result = await runner.run(sandbox_request, workspace_path)
 
         assert result.outcome == "OOM_KILLED"
         assert result.exit_code == 137
 
     @pytest.mark.asyncio
-    async def test_cleanup_on_exception(
-        self, runner: SandboxRunner, sandbox_request: SandboxRequest
-    ) -> None:
+    async def test_cleanup_on_exception(self, runner: SandboxRunner, sandbox_request: SandboxRequest) -> None:
         """Test that container is cleaned up even on exception."""
         mock_container = MagicMock()
         mock_container.wait.side_effect = Exception("Podman error")
@@ -235,11 +224,10 @@ class TestSandboxRunner:
 
         workspace_path = Path("/var/lib/codetrust/ws/test-run")
 
-        with patch("pathlib.Path.mkdir"):
-            with patch("asyncio.get_event_loop") as mock_loop:
-                mock_loop.return_value.time.side_effect = [1000.0, 1001.5]
-                with pytest.raises(Exception):
-                    await runner.run(sandbox_request, workspace_path)
+        with patch("pathlib.Path.mkdir"), patch("asyncio.get_event_loop") as mock_loop:
+            mock_loop.return_value.time.side_effect = [1000.0, 1001.5]
+            with pytest.raises(SandboxError):
+                await runner.run(sandbox_request, workspace_path)
 
         # Verify cleanup was called
         mock_container.remove.assert_called_once()

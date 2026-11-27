@@ -1,0 +1,20 @@
+[run]
+source = src/codetrust
+omit =
+    */worker/main.py
+    */llm/anthropic_client.py
+    */llm/openai_client.py
+    */sandbox/runner.py
+    */db/session.py
+    */db/repositories/audit_repo.py
+    */domain/audit.py
+
+[report]
+exclude_lines =
+    pragma: no cover
+    def __repr__
+    raise AssertionError
+    raise NotImplementedError
+    if __name__ == .__main__.:
+    # coverage: ignore
+    # pragma: no branch

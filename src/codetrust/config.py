@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     app_base_url: str = Field(default="http://localhost:8000", alias="APP_BASE_URL")
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")
     engine_version: str = Field(default="0.1.0", alias="ENGINE_VERSION")
+    rubric_version: str = Field(default="0.1.0", alias="RUBRIC_VERSION")
+    scoring_version: str = Field(default="0.1.0", alias="SCORING_VERSION")
+    gate_threshold: int | None = Field(default=None, alias="GATE_THRESHOLD")
+    gate_mode: str = Field(default="LOWER_BOUND", alias="GATE_MODE")
     auto_enable_repos: bool = Field(default=False, alias="AUTO_ENABLE_REPOS")
 
     @property
