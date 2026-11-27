@@ -87,7 +87,7 @@ export function PhaseStepper({ phases }: PhaseStepperProps) {
                 <span className="text-xs font-medium text-text-primary whitespace-nowrap">
                   {phaseName.replace(/_/g, ' ')}
                 </span>
-                <Badge variant={getPhaseBadgeClass(phase?.status || 'PENDING') as any} className="text-xs">
+                <Badge variant={getPhaseBadgeClass(phase?.status || 'PENDING')} className="text-xs">
                   {phase?.status || 'PENDING'}
                 </Badge>
               </div>

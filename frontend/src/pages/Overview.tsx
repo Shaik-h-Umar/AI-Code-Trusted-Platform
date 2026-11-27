@@ -13,7 +13,7 @@ interface KPICard {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   color: string;
-  compute?: (d: OverviewStats) => string;
+  compute?: (_d: OverviewStats) => string;
 }
 
 const KPI_CARDS: KPICard[] = [
@@ -180,7 +180,7 @@ export function Overview() {
                       <a href="#" className="font-medium text-text-primary hover:text-accent-primary">#{run.pr_number}</a>
                     </td>
                     <td className="px-4 py-3">
-                      <Badge variant={getStatusBadgeClass(run.status) as any}>{run.status.replace(/_/g, ' ')}</Badge>
+                      <Badge variant={getStatusBadgeClass(run.status)}>{run.status.replace(/_/g, ' ')}</Badge>
                     </td>
                     <td className="px-4 py-3 font-mono font-semibold">
                       {run.trust_score !== null ? run.trust_score : '—'}

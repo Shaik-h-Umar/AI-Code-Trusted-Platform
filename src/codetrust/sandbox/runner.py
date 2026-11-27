@@ -25,7 +25,7 @@ from ct_agent.protocol import SandboxRequest, SandboxResult
 from codetrust.config import get_settings
 
 if TYPE_CHECKING:
-    from podman.models.containers import Container as PodmanContainer  # type: ignore[import-not-found]
+    from podman.models.containers import Container as PodmanContainer
 else:
     PodmanContainer = Any
 

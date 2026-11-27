@@ -57,54 +57,58 @@ export function truncateSha(sha: string, length = 12): string {
   return `${sha.slice(0, length)}...`;
 }
 
-export function getStatusBadgeClass(status: string): string {
-  const statusMap: Record<string, string> = {
-    QUEUED: 'badge-info',
-    CLONING: 'badge-info',
-    TRIAGING: 'badge-info',
-    STATIC_SCANNING: 'badge-info',
-    GENERATING_TESTS: 'badge-info',
-    MUTATION_TESTING: 'badge-info',
-    SANDBOX_EXECUTING: 'badge-info',
-    SCORING: 'badge-info',
-    REPORTING: 'badge-info',
-    COMPLETED: 'badge-success',
-    PARTIAL_COMPLETED: 'badge-warning',
-    FAILED: 'badge-error',
-    TIMED_OUT: 'badge-error',
-    CANCELLED: 'badge-neutral',
+export type BadgeVariant = 'default' | 'success' | 'warning' | 'error' | 'critical' | 'info' | 'neutral';
+
+export function getStatusBadgeClass(status: string): BadgeVariant {
+  const statusMap: Record<string, BadgeVariant> = {
+    QUEUED: 'info',
+    CLONING: 'info',
+    TRIAGING: 'info',
+    STATIC_SCANNING: 'info',
+    GENERATING_TESTS: 'info',
+    MUTATION_TESTING: 'info',
+    SANDBOX_EXECUTING: 'info',
+    SCORING: 'info',
+    REPORTING: 'info',
+    COMPLETED: 'success',
+    PARTIAL_COMPLETED: 'warning',
+    FAILED: 'error',
+    TIMED_OUT: 'error',
+    CANCELLED: 'neutral',
   };
-  return statusMap[status] || 'badge-neutral';
+  return statusMap[status] || 'neutral';
 }
 
-export function getSeverityBadgeClass(severity: string): string {
-  const severityMap: Record<string, string> = {
-    CRITICAL: 'badge-critical',
-    HIGH: 'badge-error',
-    MEDIUM: 'badge-warning',
-    LOW: 'badge-info',
-    INFO: 'badge-neutral',
+export function getSeverityBadgeClass(severity: string): BadgeVariant {
+  const severityMap: Record<string, BadgeVariant> = {
+    CRITICAL: 'critical',
+    HIGH: 'error',
+    MEDIUM: 'warning',
+    LOW: 'info',
+    INFO: 'neutral',
   };
-  return severityMap[severity] || 'badge-neutral';
+  return severityMap[severity] || 'neutral';
 }
 
-export function getVerdictBadgeClass(verdict: string | null): string {
-  if (!verdict) return 'badge-neutral';
-  const verdictMap: Record<string, string> = {
-    TRUE_POSITIVE: 'badge-error',
-    FALSE_POSITIVE: 'badge-success',
-    UNCERTAIN: 'badge-warning',
+export function getVerdictBadgeClass(verdict: string | null): BadgeVariant {
+  if (!verdict) return 'neutral';
+  const verdictMap: Record<string, BadgeVariant> = {
+    TRUE_POSITIVE: 'error',
+    FALSE_POSITIVE: 'success',
+    UNCERTAIN: 'warning',
   };
-  return verdictMap[verdict] || 'badge-neutral';
+  return verdictMap[verdict] || 'neutral';
 }
 
-export function getPhaseBadgeClass(status: string): string {
-  const phaseMap: Record<string, string> = {
-    PENDING: 'phase-badge-pending',
-    IN_PROGRESS: 'phase-badge-active',
-    COMPLETED: 'phase-badge-completed',
-    FAILED: 'phase-badge-failed',
-    SKIPPED: 'phase-badge-skipped',
+export type PhaseBadgeVariant = 'phase-badge-pending' | 'phase-badge-active' | 'phase-badge-completed' | 'phase-badge-failed' | 'phase-badge-skipped';
+
+export function getPhaseBadgeClass(status: string): BadgeVariant {
+  const phaseMap: Record<string, BadgeVariant> = {
+    PENDING: 'neutral',
+    IN_PROGRESS: 'info',
+    COMPLETED: 'success',
+    FAILED: 'error',
+    SKIPPED: 'warning',
   };
-  return phaseMap[status] || 'phase-badge-pending';
+  return phaseMap[status] || 'neutral';
 }

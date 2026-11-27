@@ -16,6 +16,7 @@ Exit codes:
 import os
 import re
 import sys
+import urllib.parse
 from pathlib import Path
 
 import psycopg
@@ -1213,6 +1214,27 @@ def compare_schemas(expected: dict[str, set[str]], actual: dict[str, set[str]]) 
     return len(differences) == 0, differences
 
 
+def parse_database_url(url: str) -> dict[str, str]:
+    """Parse DATABASE_URL into psycopg connection parameters."""
+    # Handle postgresql+psycopg:// scheme
+    if url.startswith("postgresql+psycopg://"):
+        url = url.replace("postgresql+psycopg://", "postgresql://", 1)
+
+    parsed = urllib.parse.urlparse(url)
+
+    params = {
+        "host": parsed.hostname or "localhost",
+        "port": str(parsed.port or 5432),
+        "dbname": parsed.path.lstrip("/") if parsed.path else "postgres",
+        "user": parsed.username or "postgres",
+    }
+
+    if parsed.password:
+        params["password"] = parsed.password
+
+    return params
+
+
 def main() -> int:
     schema_path = Path(__file__).resolve().parents[1] / "db" / "schema.sql"
     if not schema_path.exists():
@@ -1229,7 +1251,8 @@ def main() -> int:
 
     print("Connecting to database...")
     try:
-        with psycopg.connect(database_url, row_factory=dict_row) as conn:
+        conn_params = parse_database_url(database_url)
+        with psycopg.connect(**conn_params, row_factory=dict_row) as conn:
             print("Extracting live schema...")
             actual = get_live_schema(conn)
     except Exception as e:

@@ -14,8 +14,8 @@ interface RunTableProps {
   total: number;
   page: number;
   pageSize: number;
-  onPageChange: (page: number) => void;
-  onPageSizeChange: (size: number) => void;
+  onPageChange: (_page: number) => void;
+  onPageSizeChange: (_size: number) => void;
   loading?: boolean;
 }
 
@@ -121,7 +121,7 @@ export function RunTable({
                   <code className="font-mono text-xs text-text-secondary">{truncateSha(run.commit_sha)}</code>
                 </TableCell>
                 <TableCell>
-                  <Badge variant={getStatusBadgeClass(run.status) as any}>
+                  <Badge variant={getStatusBadgeClass(run.status)}>
                     {run.status.replace(/_/g, ' ')}
                   </Badge>
                 </TableCell>

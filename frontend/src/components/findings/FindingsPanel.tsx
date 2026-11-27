@@ -105,7 +105,7 @@ export function FindingsPanel({ findings }: FindingsPanelProps) {
 
       <div className="flex flex-wrap gap-2 mb-4">
         {(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO'] as Severity[]).map(sev => (
-          <Badge key={sev} variant={getSeverityBadgeClass(sev) as any} className="gap-1">
+          <Badge key={sev} variant={getSeverityBadgeClass(sev)} className="gap-1">
             {sev} <span className="font-mono">{severityCounts[sev] || 0}</span>
           </Badge>
         ))}
@@ -141,11 +141,11 @@ function FindingRow({ finding, expanded, onToggle }: { finding: FindingSummary; 
       >
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap mb-2">
-            <Badge variant={getSeverityBadgeClass(finding.severity) as any}>
+            <Badge variant={getSeverityBadgeClass(finding.severity)}>
               {finding.severity}
             </Badge>
             {finding.llm_verdict && (
-              <Badge variant={getVerdictBadgeClass(finding.llm_verdict) as any}>
+              <Badge variant={getVerdictBadgeClass(finding.llm_verdict)}>
                 {finding.llm_verdict.replace(/_/g, ' ')}
               </Badge>
             )}

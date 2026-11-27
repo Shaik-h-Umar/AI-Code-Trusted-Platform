@@ -9,7 +9,6 @@ import { Badge } from '@/components/ui/Badge';
 import { formatRelativeTime, formatDuration, formatCost, getStatusBadgeClass, truncateSha } from '@/utils/format';
 import { cn } from '@/utils/cn';
 import { ArrowLeft, AlertTriangle, XCircle, Loader2, Info } from 'lucide-react';
-import type { RunDetail } from '@/types/api';
 
 export function RunDetail() {
   const { runId } = useParams<{ runId: string }>();
@@ -59,7 +58,7 @@ export function RunDetail() {
         <div className="flex-1">
           <div className="flex items-center gap-3 flex-wrap">
             <h1 className="text-2xl font-bold text-text-primary">Run Details</h1>
-            <Badge variant={getStatusBadgeClass(run.status) as any}>
+            <Badge variant={getStatusBadgeClass(run.status)}>
               {run.status.replace(/_/g, ' ')}
             </Badge>
             {run.conclusion && (
