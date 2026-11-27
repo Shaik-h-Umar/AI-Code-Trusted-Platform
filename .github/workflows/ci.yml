@@ -24,6 +24,23 @@ jobs:
       - run: uv run lint-imports
       - run: uv run alembic upgrade head && uv run python scripts/check_schema_drift.py
       - run: uv run pytest -m "not sandbox and not e2e" --cov=codetrust --cov-fail-under=80
+  integration:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_PASSWORD: ci, POSTGRES_DB: codetrust }
+        ports: [ "5432:5432" ]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgresql+psycopg://postgres:ci@localhost:5432/codetrust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - run: uv sync --all-packages --frozen
+      - run: uv run alembic upgrade head
+      - run: uv run pytest tests/integration -v --cov=codetrust --cov-append
   security:
     runs-on: ubuntu-24.04
     steps:
@@ -36,9 +53,49 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t codetrust:ci .
-      - run: docker build -f sandbox/Dockerfile -t codetrust-sandbox:ci .
-      - uses: aquasecurity/trivy-action@0.24.0
-        with: { image-ref: codetrust:ci, severity: "CRITICAL,HIGH", exit-code: "1", ignore-unfixed: true }
-      - uses: aquasecurity/trivy-action@0.24.0
-        with: { image-ref: codetrust-sandbox:ci, severity: "CRITICAL", exit-code: "1", ignore-unfixed: true }
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build API image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          tags: codetrust:ci
+          load: true
+      - name: Build Sandbox image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./sandbox
+          file: ./sandbox/Dockerfile
+          tags: codetrust-sandbox:ci
+          load: true
+      - name: Trivy scan API image
+        uses: aquasecurity/trivy-action@0.24.0
+        with:
+          image-ref: codetrust:ci
+          severity: "CRITICAL,HIGH"
+          exit-code: "1"
+          ignore-unfixed: true
+      - name: Trivy scan Sandbox image
+        uses: aquasecurity/trivy-action@0.24.0
+        with:
+          image-ref: codetrust-sandbox:ci
+          severity: "CRITICAL"
+          exit-code: "1"
+          ignore-unfixed: true
+  e2e:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_PASSWORD: ci, POSTGRES_DB: codetrust }
+        ports: [ "5432:5432" ]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgresql+psycopg://postgres:ci@localhost:5432/codetrust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - run: uv sync --all-packages --frozen
+      - run: uv run alembic upgrade head
+      - run: uv run pytest tests/e2e -v
