@@ -2,7 +2,7 @@
 name = "ct-agent"
 version = "0.1.0"
 description = "In-sandbox agent for CodeTrust (stdlib-only except tree-sitter + defusedxml)"
-requires-python = ">=3.12,<3.13"
+requires-python = ">=3.12,<3.15"
 dependencies = [
   "tree-sitter>=0.21",
   "tree-sitter-python>=0.21",

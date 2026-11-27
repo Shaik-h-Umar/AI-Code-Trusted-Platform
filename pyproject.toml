@@ -2,7 +2,7 @@
 name = "codetrust"
 version = "0.1.0"
 description = "Risk-targeted, evidence-based code trust for pull requests"
-requires-python = ">=3.12,<3.13"
+requires-python = ">=3.12,<3.15"
 dependencies = [
   "fastapi>=0.115,<1.0",
   "uvicorn[standard]>=0.30",
