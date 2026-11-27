@@ -11,6 +11,16 @@ x-app: &app
   security_opt: [ "no-new-privileges:true" ]
   user: "10000:10000"
 
+x-frontend: &frontend
+  build: { context: ./frontend, dockerfile: Dockerfile }
+  image: ghcr.io/${GHCR_OWNER:-local}/codetrust-frontend:${IMAGE_TAG:-dev}
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [ "/tmp:size=32m,noexec,nosuid,nodev" ]
+  cap_drop: [ ALL ]
+  security_opt: [ "no-new-privileges:true" ]
+  user: "101:101"
+
 services:
   postgres:
     image: docker.io/library/postgres:16-alpine
@@ -66,18 +76,26 @@ services:
       SANDBOX_DOCKER_HOST: "unix:///run/sandbox/podman.sock"
       CONTAINER_BIN: "podman"
     volumes:
-      - "${SANDBOX_SOCKET_DIR:?set to /run/user/1000}:/run/sandbox:ro"   # rootless podman socket of user ct-sandbox (prod) or your user (dev)
-      - "/var/lib/codetrust:/var/lib/codetrust"                                          # workspaces + wheelhouse (same host path inside)
+      - "${SANDBOX_SOCKET_DIR:?set to /run/user/1000}:/run/sandbox:ro"
+      - "/var/lib/codetrust:/var/lib/codetrust"
     tmpfs: [ "/tmp:size=256m,nosuid,nodev" ]
     networks: [ ct_data, ct_egress ]
 
+  frontend:
+    <<: *frontend
+    depends_on:
+      api: { condition: service_healthy }
+    networks: [ ct_edge ]
+    ports:
+      - "5173:80"
+
   egress-proxy:
-    build: ./deploy/proxy                           # alpine + tinyproxy, config/allowlist bind-mounted below
+    build: ./deploy/proxy
     restart: unless-stopped
     volumes:
       - "./deploy/tinyproxy.conf:/etc/tinyproxy/tinyproxy.conf:ro"
       - "./deploy/tinyproxy.allowlist:/etc/tinyproxy/allowlist:ro"
-    ports: [ "127.0.0.1:8888:8888" ]                # reachable by the rootless fetcher via the slirp gateway (see note)
+    ports: [ "127.0.0.1:8888:8888" ]
     networks: [ ct_egress, ct_outbound ]
 
   caddy:
@@ -86,7 +104,7 @@ services:
     restart: unless-stopped
     ports: [ "80:80", "443:443" ]
     volumes: [ "./deploy/Caddyfile:/etc/caddy/Caddyfile:ro", "caddy_data:/data" ]
-    depends_on: [ api ]
+    depends_on: [ api, frontend ]
     networks: [ ct_edge, ct_outbound ]
 
   tunnel:
@@ -96,10 +114,10 @@ services:
     networks: [ ct_edge, ct_outbound ]
 
 networks:
-  ct_data:     { internal: true }                    # postgres, api, worker, migrate — no internet
-  ct_egress:   { internal: true }                    # api/worker ↔ egress-proxy only
-  ct_edge:     {}                                    # caddy ↔ api
-  ct_outbound: {}                                    # proxy/caddy to internet
+  ct_data:     { internal: true }
+  ct_egress:   { internal: true }
+  ct_edge:     {}
+  ct_outbound: {}
 
 volumes:
   pgdata: {}

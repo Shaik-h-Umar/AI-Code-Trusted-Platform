@@ -1,0 +1,20 @@
+[extend]
+# Use the default gitleaks rules
+useDefault = true
+
+[[rules]]
+description = "Ignore demo/test API keys in frontend demo data"
+path = "frontend/src/api/demoData.ts"
+# This regex matches the fake Stripe test key pattern used in demo data
+regex = '''sk_test_[a-zA-Z0-9]{24}'''
+
+[[rules]]
+description = "Ignore demo/test API keys in any test/demo files"
+path = ".*/demo.*\\.ts"
+regex = '''sk_test_[a-zA-Z0-9]{24}'''
+
+# Allow high entropy strings in test/demo files that are clearly fake
+[[rules]]
+description = "Allow fake keys in test and demo files"
+path = "(test|demo|example|sample|mock|fixture).*"
+regex = "(sk|pk)_(test|live)_[a-zA-Z0-9]{24,}"

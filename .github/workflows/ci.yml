@@ -72,6 +72,12 @@ jobs:
           file: ./sandbox/Dockerfile
           tags: codetrust-sandbox:ci
           load: true
+      - name: Build Frontend image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./frontend
+          tags: codetrust-frontend:ci
+          load: true
       - name: Trivy scan API image
         uses: aquasecurity/trivy-action@master
         with:
@@ -86,6 +92,34 @@ jobs:
           severity: "CRITICAL"
           exit-code: "1"
           ignore-unfixed: true
+      - name: Trivy scan Frontend image
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: codetrust-frontend:ci
+          severity: "CRITICAL,HIGH"
+          exit-code: "1"
+          ignore-unfixed: true
+  frontend:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Lint
+        run: npm run lint
+      - name: Build
+        run: npm run build
   e2e:
     runs-on: ubuntu-24.04
     services:

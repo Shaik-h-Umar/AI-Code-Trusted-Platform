@@ -40,6 +40,7 @@ dev = [
     "types-PyYAML",
     "watchfiles",
     "pytest-asyncio>=1.5.0",
+    "openai>=1.40",
 ]
 
 [tool.uv.workspace]
