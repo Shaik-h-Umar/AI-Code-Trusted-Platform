@@ -146,6 +146,7 @@ class PullRequest(Base, UUIDMixin, TimestampMixin):
     head_repo_full_name: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_fork: Mapped[bool] = mapped_column(nullable=False, default=False)
     latest_head_sha: Mapped[str] = mapped_column(Text, nullable=False)
+    base_sha: Mapped[str | None] = mapped_column(Text, nullable=True)
     latest_run_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("analysis_runs.id", ondelete="SET NULL"), nullable=True
     )

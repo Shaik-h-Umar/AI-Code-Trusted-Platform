@@ -5,7 +5,7 @@ import resource
 import signal
 
 try:
-    import prctl
+    import prctl  # type: ignore[import-not-found]
 
     HAS_PRCTL = True
 except ImportError:

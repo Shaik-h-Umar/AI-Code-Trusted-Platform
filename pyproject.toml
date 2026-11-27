@@ -22,6 +22,7 @@ dependencies = [
   "prometheus-client>=0.20",
   "slowapi>=0.1.9",
   "ct-agent",
+  "podman>=5.0",
 ]
 [project.optional-dependencies]
 openai = ["openai>=1.40"]

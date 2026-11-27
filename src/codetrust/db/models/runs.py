@@ -89,6 +89,8 @@ class AnalysisRun(Base, UUIDMixin, TimestampMixin):
     scoring_version: Mapped[str] = mapped_column(Text, nullable=False)
     sandbox_image_digest: Mapped[str | None] = mapped_column(Text, nullable=True)
     config_snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    # Phase execution data (workspace path, changed files, test targets, etc.)
+    extra_data: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
 
     # Risk profile
     risk_score: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)

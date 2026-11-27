@@ -1,0 +1,11 @@
+pytest==8.2.2
+pytest-timeout==2.3.1
+hypothesis==6.100.0
+coverage==7.6.0
+semgrep==1.95.0
+bandit==1.7.8
+tree-sitter==0.27.0
+tree-sitter-python==0.23.6
+defusedxml==0.7.1
+mutmut==2.4.1
+pytest-json-report==1.5.0

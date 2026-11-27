@@ -4,11 +4,12 @@ import os
 import signal
 import subprocess
 import threading
+from typing import IO
 
 
 def run_child_process(
     argv: list[str],
-    env: dict | None = None,
+    env: dict[str, str] | None = None,
     cwd: str | None = None,
     timeout_s: int = 60,
     max_output_bytes: int = 1_048_576,  # 1 MiB
@@ -25,13 +26,11 @@ def run_child_process(
     # Remove sensitive env vars from child
     child_env = {k: v for k, v in env.items() if k != "CT_NONCE"}
 
-    stdout_chunks = []
-    stderr_chunks = []
-    stdout_size = 0
-    stderr_size = 0
+    stdout_chunks: list[bytes] = []
+    stderr_chunks: list[bytes] = []
     timed_out = False
 
-    def read_stream(stream, chunks, size_ref, name):
+    def read_stream(stream: IO[bytes], chunks: list[bytes], size_ref: list[int], name: str) -> None:
         nonlocal timed_out
         try:
             while True:

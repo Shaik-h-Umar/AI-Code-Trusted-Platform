@@ -87,9 +87,7 @@ class TestGitHubAppClient:
         assert client._jwt_cache is not None
 
     @pytest.mark.asyncio
-    async def test_get_installation_token_caches_token(
-        self, client: GitHubAppClient
-    ) -> None:
+    async def test_get_installation_token_caches_token(self, client: GitHubAppClient) -> None:
         """Test installation token is cached and reused."""
         installation_id = 67890
 
@@ -99,7 +97,7 @@ class TestGitHubAppClient:
             {
                 "token": "ghs_test_token",
                 "expires_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat().replace("+00:00", "Z"),
-            }
+            },
         )
         client.http_client.post = AsyncMock(return_value=mock_response)
 
@@ -114,9 +112,7 @@ class TestGitHubAppClient:
         assert token2 is token1  # Same object from cache
 
     @pytest.mark.asyncio
-    async def test_get_installation_token_refreshes_expired(
-        self, client: GitHubAppClient
-    ) -> None:
+    async def test_get_installation_token_refreshes_expired(self, client: GitHubAppClient) -> None:
         """Test expired token is refreshed."""
         installation_id = 67890
         past = datetime.now(UTC) - timedelta(minutes=5)
@@ -133,7 +129,7 @@ class TestGitHubAppClient:
             {
                 "token": "new_token",
                 "expires_at": future.isoformat().replace("+00:00", "Z"),
-            }
+            },
         )
         client.http_client.post = AsyncMock(return_value=mock_response)
 
@@ -164,7 +160,7 @@ class TestGitHubAppClient:
             {
                 "token": token,
                 "expires_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat().replace("+00:00", "Z"),
-            }
+            },
         )
         client.http_client.post = AsyncMock(return_value=mock_response)
 
@@ -185,9 +181,7 @@ class TestGitHubAppClient:
         assert response.json()["result"] == "success"
 
     @pytest.mark.asyncio
-    async def test_request_with_retry_401_refreshes_token(
-        self, client: GitHubAppClient
-    ) -> None:
+    async def test_request_with_retry_401_refreshes_token(self, client: GitHubAppClient) -> None:
         """Test 401 response triggers token refresh and retry."""
         installation_id = 67890
 
@@ -202,7 +196,7 @@ class TestGitHubAppClient:
                 {
                     "token": f"token_{token_call_count}",
                     "expires_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat().replace("+00:00", "Z"),
-                }
+                },
             )
 
         client.http_client.post = AsyncMock(side_effect=mock_token_post)
@@ -225,9 +219,7 @@ class TestGitHubAppClient:
         assert api_call_count == 2  # API was called twice
 
     @pytest.mark.asyncio
-    async def test_request_with_retry_429_retries_with_backoff(
-        self, client: GitHubAppClient
-    ) -> None:
+    async def test_request_with_retry_429_retries_with_backoff(self, client: GitHubAppClient) -> None:
         """Test 429 response triggers retry with exponential backoff."""
         installation_id = 67890
 
@@ -253,9 +245,7 @@ class TestGitHubAppClient:
             assert mock_sleep.call_args[0][0] >= 1.0
 
     @pytest.mark.asyncio
-    async def test_request_with_retry_5xx_retries(
-        self, client: GitHubAppClient
-    ) -> None:
+    async def test_request_with_retry_5xx_retries(self, client: GitHubAppClient) -> None:
         """Test 5xx responses trigger retries."""
         installation_id = 67890
 
@@ -442,9 +432,7 @@ class TestGitHubAppClient:
         assert batches == []
 
     @pytest.mark.asyncio
-    async def test_update_check_run_with_annotations_single_batch(
-        self, client: GitHubAppClient
-    ) -> None:
+    async def test_update_check_run_with_annotations_single_batch(self, client: GitHubAppClient) -> None:
         """Test update with annotations under 50 uses single request."""
         installation_id = 67890
         check_run_id = 12345
@@ -476,9 +464,7 @@ class TestGitHubAppClient:
         assert call_count == 1
 
     @pytest.mark.asyncio
-    async def test_update_check_run_with_annotations_multiple_batches(
-        self, client: GitHubAppClient
-    ) -> None:
+    async def test_update_check_run_with_annotations_multiple_batches(self, client: GitHubAppClient) -> None:
         """Test update with annotations over 50 uses multiple requests."""
         installation_id = 67890
         check_run_id = 12345
@@ -510,9 +496,7 @@ class TestGitHubAppClient:
         assert call_count == 3
 
     @pytest.mark.asyncio
-    async def test_update_check_run_with_annotations_no_annotations(
-        self, client: GitHubAppClient
-    ) -> None:
+    async def test_update_check_run_with_annotations_no_annotations(self, client: GitHubAppClient) -> None:
         """Test update with empty annotations uses set_completed."""
         installation_id = 67890
         check_run_id = 12345

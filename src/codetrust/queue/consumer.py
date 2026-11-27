@@ -331,12 +331,14 @@ class StuckJobReaper:
                 run.conclusion = CheckConclusion.FAILURE
                 run.updated_at = now
 
-                actions.append({
-                    "run_id": str(run_id),
-                    "action": "failed_max_attempts",
-                    "attempt": attempt,
-                    "max_attempts": max_attempts,
-                })
+                actions.append(
+                    {
+                        "run_id": str(run_id),
+                        "action": "failed_max_attempts",
+                        "attempt": attempt,
+                        "max_attempts": max_attempts,
+                    }
+                )
 
                 audit_service.log(
                     action="run.lease_exhausted",
@@ -355,7 +357,7 @@ class StuckJobReaper:
                 )
             else:
                 # Requeue for retry
-                backoff_seconds = min(60 * (2 ** attempt), 3600)
+                backoff_seconds = min(60 * (2**attempt), 3600)
                 next_attempt = now + timedelta(seconds=backoff_seconds)
 
                 run.status = AnalysisStatus.QUEUED
@@ -366,12 +368,14 @@ class StuckJobReaper:
                 run.status_reason = f"Requeued after lease expiration (was {status}, worker: {locked_by})"
                 run.updated_at = now
 
-                actions.append({
-                    "run_id": str(run_id),
-                    "action": "requeued",
-                    "attempt": attempt,
-                    "next_attempt_at": next_attempt.isoformat(),
-                })
+                actions.append(
+                    {
+                        "run_id": str(run_id),
+                        "action": "requeued",
+                        "attempt": attempt,
+                        "next_attempt_at": next_attempt.isoformat(),
+                    }
+                )
 
                 audit_service.log(
                     action="run.lease_recovered",

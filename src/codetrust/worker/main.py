@@ -7,14 +7,19 @@ and GitHub Check Run reporter around a clean analyzer interface.
 from __future__ import annotations
 
 import asyncio
+import shutil
 import signal
+from collections.abc import Callable, Coroutine
 from contextlib import suppress
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
 import structlog
 import uvloop
+from ct_agent.protocol import ResourceLimits, SandboxRequest
 from sqlalchemy.orm import Session
 
 from codetrust.config import get_settings
@@ -24,8 +29,21 @@ from codetrust.db.models.runs import AnalysisRun
 from codetrust.db.session import close_db, get_session_factory, init_db
 from codetrust.github.client import CheckRunOutput, CheckRunUpdate, close_github_client, get_github_client
 from codetrust.queue.consumer import create_consumer, create_reaper
+from codetrust.sandbox.runner import SandboxRunner
 
 logger = structlog.get_logger(__name__)
+
+
+@dataclass(slots=True)
+class PhaseContext:
+    """Context passed to phase functions."""
+
+    session: Session
+    run: AnalysisRun
+    installation_id: int
+    owner: str
+    repo_name: str
+    pr: PullRequest
 
 
 class Worker:
@@ -43,16 +61,25 @@ class Worker:
         self.poll_interval_s = poll_interval_s or settings.worker_poll_interval_s
         self.concurrency = concurrency or settings.worker_concurrency
         self.reaper_interval_s = reaper_interval_s
+        self.workspace_root = Path(settings.workspace_root)
 
         self._consumer = create_consumer(self.worker_id)
         self._reaper = create_reaper()
         self._reaper.check_interval_s = reaper_interval_s
         self._github_client = get_github_client()
+        self._sandbox_runner: SandboxRunner | None = None
         self._running = False
         self._tasks: list[asyncio.Task[None]] = []
         self._current_run: AnalysisRun | None = None
         self._heartbeat_task: asyncio.Task[None] | None = None
         self._shutdown_event = asyncio.Event()
+
+    @property
+    def sandbox_runner(self) -> SandboxRunner:
+        """Lazy-initialize sandbox runner."""
+        if self._sandbox_runner is None:
+            self._sandbox_runner = SandboxRunner()
+        return self._sandbox_runner
 
     async def start(self) -> None:
         """Start the worker."""
@@ -242,7 +269,8 @@ class Worker:
         pr: PullRequest,
     ) -> None:
         """Run all analysis phases. This is the hook for Task 5's sandbox execution."""
-        phases = [
+        PhaseFn = Callable[[PhaseContext], Coroutine[Any, Any, None]]
+        phases: list[tuple[AnalysisStatus, PhaseFn]] = [
             (AnalysisStatus.CLONING, self._phase_cloning),
             (AnalysisStatus.TRIAGING, self._phase_triaging),
             (AnalysisStatus.STATIC_SCANNING, self._phase_static_scanning),
@@ -268,65 +296,355 @@ class Worker:
             )
 
             # Execute phase
-            await phase_fn(session, run, installation_id, owner, repo_name, pr)
+            ctx = PhaseContext(session, run, installation_id, owner, repo_name, pr)
+            await phase_fn(ctx)
 
             # Check for shutdown
             if not self._running:
                 raise asyncio.CancelledError("Worker shutting down")
 
-    async def _phase_cloning(
-        self, session: Session, run: AnalysisRun, *args: Any, **kwargs: Any
-    ) -> None:
+    async def _phase_cloning(self, ctx: PhaseContext) -> None:
         """Phase 1: Clone repository at head SHA."""
-        logger.info("phase_cloning", run_id=str(run.id))
-        # TODO: Implement actual cloning in Task 5
-        await asyncio.sleep(0.1)  # Placeholder
+        logger.info("phase_cloning", run_id=str(ctx.run.id))
 
-    async def _phase_triaging(self, session: Session, run: AnalysisRun, *args: Any, **kwargs: Any) -> None:
+        # Get PR info for cloning
+        pr = ctx.pr
+        repo = ctx.session.get(Repository, ctx.run.repository_id)
+        if not pr or not repo:
+            raise RuntimeError("Missing PR or Repository for cloning")
+
+        # Create workspace directory for this run
+        workspace_path = self.workspace_root / str(ctx.run.id)
+        workspace_path.mkdir(parents=True, exist_ok=True)
+
+        # Clone the repository (shallow clone of PR head)
+        clone_url = f"https://github.com/{repo.full_name}.git"
+        head_sha = pr.latest_head_sha
+
+        # Use git to clone with depth 1 at the specific commit
+        proc = await asyncio.create_subprocess_exec(
+            "git",
+            "clone",
+            "--depth",
+            "1",
+            "--branch",
+            head_sha,
+            clone_url,
+            str(workspace_path),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        stdout, stderr = await proc.communicate()
+
+        if proc.returncode != 0:
+            # Fallback: clone full repo then checkout
+            logger.warning(
+                "shallow_clone_failed_fallback_full", run_id=str(ctx.run.id), stderr=stderr.decode()
+            )
+            # Remove failed shallow clone
+            shutil.rmtree(workspace_path, ignore_errors=True)
+            workspace_path.mkdir(parents=True, exist_ok=True)
+
+            proc = await asyncio.create_subprocess_exec(
+                "git",
+                "clone",
+                clone_url,
+                str(workspace_path),
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            stdout, stderr = await proc.communicate()
+
+            if proc.returncode != 0:
+                raise RuntimeError(f"Git clone failed: {stderr.decode()}")
+
+            # Checkout the specific commit
+            proc = await asyncio.create_subprocess_exec(
+                "git",
+                "checkout",
+                head_sha,
+                cwd=str(workspace_path),
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            stdout, stderr = await proc.communicate()
+
+            if proc.returncode != 0:
+                raise RuntimeError(f"Git checkout failed: {stderr.decode()}")
+
+        # Get changed files by comparing with base
+        base_sha = pr.base_sha
+        proc = await asyncio.create_subprocess_exec(
+            "git",
+            "diff",
+            "--name-only",
+            f"{base_sha}..{head_sha}",
+            cwd=str(workspace_path),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        stdout, stderr = await proc.communicate()
+
+        changed_files = []
+        if proc.returncode == 0 and stdout:
+            changed_files = [f.strip() for f in stdout.decode().splitlines() if f.strip()]
+
+        # Store cloning results for later phases
+        ctx.run.extra_data = ctx.run.extra_data or {}
+        ctx.run.extra_data.update(
+            {
+                "workspace_path": str(workspace_path),
+                "head_sha": head_sha,
+                "base_sha": base_sha,
+                "changed_files": changed_files,
+            }
+        )
+
+        logger.info("phase_cloning_complete", run_id=str(ctx.run.id), changed_files_count=len(changed_files))
+
+    async def _phase_triaging(self, ctx: PhaseContext) -> None:
         """Phase 2: Triaging - determine what to analyze."""
-        logger.info("phase_triaging", run_id=str(run.id))
-        await asyncio.sleep(0.1)
+        logger.info("phase_triaging", run_id=str(ctx.run.id))
 
-    async def _phase_static_scanning(
-        self, session: Session, run: AnalysisRun, *args: Any, **kwargs: Any
-    ) -> None:
+        extra_data = ctx.run.extra_data or {}
+        workspace_path_str = extra_data.get("workspace_path")
+        changed_files = extra_data.get("changed_files", [])
+        head_sha = extra_data.get("head_sha", "")
+        base_sha = extra_data.get("base_sha", "")
+
+        if not workspace_path_str:
+            raise RuntimeError("Missing workspace_path from cloning phase")
+
+        workspace_path = Path(workspace_path_str)
+
+        # Run triage in sandbox
+        stdin_payload = {
+            "changed_files": changed_files,
+            "head_sha": head_sha,
+            "base_sha": base_sha,
+        }
+
+        request = SandboxRequest(
+            op="triage",
+            run_id=str(ctx.run.id),
+            workspace=str(workspace_path),
+            wheelhouse=None,
+            stdin_payload=stdin_payload,
+            timeout_s=60,
+            limits=ResourceLimits(
+                cpus=1.0,
+                memory_mb=512,
+                pids=128,
+                tmp_mb=256,
+                nofile=512,
+                fsize_mb=32,
+            ),
+            purpose="Triaging changes",
+        )
+
+        result = await self.sandbox_runner.run(request, workspace_path, stdin_payload)
+
+        # Store triage results
+        if result.result:
+            ctx.run.extra_data["test_targets"] = result.result.get("test_targets", [])
+            ctx.run.extra_data["categories"] = result.result.get("categories", {})
+            ctx.run.extra_data["language"] = result.result.get("language", "unknown")
+
+        logger.info(
+            "phase_triaging_complete",
+            run_id=str(ctx.run.id),
+            test_targets=len(ctx.run.extra_data.get("test_targets", [])),
+        )
+
+    async def _phase_static_scanning(self, ctx: PhaseContext) -> None:
         """Phase 3: Static analysis (semgrep, bandit, etc.)."""
-        logger.info("phase_static_scanning", run_id=str(run.id))
-        await asyncio.sleep(0.1)
+        logger.info("phase_static_scanning", run_id=str(ctx.run.id))
 
-    async def _phase_generating_tests(
-        self, session: Session, run: AnalysisRun, *args: Any, **kwargs: Any
-    ) -> None:
-        """Phase 4: Generate tests for dynamic verification."""
-        logger.info("phase_generating_tests", run_id=str(run.id))
-        await asyncio.sleep(0.1)
+        extra_data = ctx.run.extra_data or {}
+        workspace_path_str = extra_data.get("workspace_path")
 
-    async def _phase_mutation_testing(
-        self, session: Session, run: AnalysisRun, *args: Any, **kwargs: Any
-    ) -> None:
+        if not workspace_path_str:
+            raise RuntimeError("Missing workspace_path from cloning phase")
+
+        workspace_path = Path(workspace_path_str)
+
+        # Run static scan in sandbox
+        request = SandboxRequest(
+            op="scan",
+            run_id=str(ctx.run.id),
+            workspace=str(workspace_path),
+            wheelhouse=None,
+            stdin_payload={},
+            timeout_s=180,
+            limits=ResourceLimits(
+                cpus=1.5,
+                memory_mb=1024,
+                pids=256,
+                tmp_mb=512,
+                nofile=1024,
+                fsize_mb=64,
+            ),
+            purpose="Static code analysis",
+        )
+
+        result = await self.sandbox_runner.run(request, workspace_path)
+
+        # Store scan results
+        if result.result:
+            ctx.run.extra_data["static_findings"] = result.result.get("findings", [])
+            ctx.run.extra_data["static_summary"] = result.result.get("summary", {})
+
+        logger.info("phase_static_scanning_complete", run_id=str(ctx.run.id))
+
+    async def _phase_generating_tests(self, ctx: PhaseContext) -> None:
+        """Phase 4: Generate tests for dynamic verification - prepare test environment."""
+        logger.info("phase_generating_tests", run_id=str(ctx.run.id))
+
+        extra_data = ctx.run.extra_data or {}
+        workspace_path_str = extra_data.get("workspace_path")
+
+        if not workspace_path_str:
+            raise RuntimeError("Missing workspace_path from cloning phase")
+
+        workspace_path = Path(workspace_path_str)
+
+        # Run prepare in sandbox (install dependencies, setup test env)
+        request = SandboxRequest(
+            op="prepare",
+            run_id=str(ctx.run.id),
+            workspace=str(workspace_path),
+            wheelhouse=None,
+            stdin_payload={},
+            timeout_s=180,
+            limits=ResourceLimits(
+                cpus=1.5,
+                memory_mb=1024,
+                pids=256,
+                tmp_mb=512,
+                nofile=1024,
+                fsize_mb=64,
+            ),
+            purpose="Prepare test environment",
+        )
+
+        result = await self.sandbox_runner.run(request, workspace_path)
+
+        # Store prepare results
+        if result.result:
+            ctx.run.extra_data["prepare_result"] = result.result
+
+        logger.info("phase_generating_tests_complete", run_id=str(ctx.run.id))
+
+    async def _phase_mutation_testing(self, ctx: PhaseContext) -> None:
         """Phase 5: Mutation testing."""
-        logger.info("phase_mutation_testing", run_id=str(run.id))
-        await asyncio.sleep(0.1)
+        logger.info("phase_mutation_testing", run_id=str(ctx.run.id))
 
-    async def _phase_sandbox_executing(
-        self, session: Session, run: AnalysisRun, *args: Any, **kwargs: Any
-    ) -> None:
+        extra_data = ctx.run.extra_data or {}
+        workspace_path_str = extra_data.get("workspace_path")
+
+        if not workspace_path_str:
+            raise RuntimeError("Missing workspace_path from cloning phase")
+
+        workspace_path = Path(workspace_path_str)
+        test_modules = extra_data.get("test_modules", [])
+
+        # Run mutation testing in sandbox
+        request = SandboxRequest(
+            op="mutate",
+            run_id=str(ctx.run.id),
+            workspace=str(workspace_path),
+            wheelhouse=None,
+            stdin_payload={"test_modules": test_modules},
+            timeout_s=600,
+            limits=ResourceLimits(
+                cpus=2.0,
+                memory_mb=2048,
+                pids=512,
+                tmp_mb=1024,
+                nofile=1024,
+                fsize_mb=64,
+            ),
+            purpose="Mutation testing",
+        )
+
+        result = await self.sandbox_runner.run(request, workspace_path)
+
+        # Store mutation results
+        if result.result:
+            ctx.run.extra_data["mutation_result"] = result.result
+
+        logger.info("phase_mutation_testing_complete", run_id=str(ctx.run.id))
+
+    async def _phase_sandbox_executing(self, ctx: PhaseContext) -> None:
         """Phase 6: Sandbox execution of generated tests."""
-        logger.info("phase_sandbox_executing", run_id=str(run.id))
-        await asyncio.sleep(0.1)
+        logger.info("phase_sandbox_executing", run_id=str(ctx.run.id))
 
-    async def _phase_scoring(
-        self, session: Session, run: AnalysisRun, *args: Any, **kwargs: Any
-    ) -> None:
+        # Get workspace path from cloning phase
+        extra_data = ctx.run.extra_data or {}
+        workspace_path_str = extra_data.get("workspace_path")
+        if not workspace_path_str:
+            raise RuntimeError("Missing workspace_path from cloning phase")
+
+        workspace_path = Path(workspace_path_str)
+        if not await asyncio.to_thread(workspace_path.exists):
+            raise RuntimeError(f"Workspace not found: {workspace_path}")
+
+        # Get test targets from triaging phase
+        test_targets = extra_data.get("test_targets", [])
+
+        # Prepare stdin payload for sandbox
+        stdin_payload = {
+            "test_targets": test_targets,
+            "coverage_threshold": 80,
+            "test_modules": extra_data.get("test_modules", []),
+        }
+
+        # Run tests in sandbox
+        request = SandboxRequest(
+            op="run-tests",
+            run_id=str(ctx.run.id),
+            workspace=str(workspace_path),
+            wheelhouse=None,
+            stdin_payload=stdin_payload,
+            timeout_s=300,
+            limits=ResourceLimits(
+                cpus=1.5,
+                memory_mb=1024,
+                pids=256,
+                tmp_mb=512,
+                nofile=1024,
+                fsize_mb=64,
+            ),
+            purpose="Execute generated tests",
+        )
+
+        result = await self.sandbox_runner.run(request, workspace_path, stdin_payload)
+
+        # Store results for scoring phase
+        ctx.run.extra_data["sandbox_result"] = {
+            "outcome": result.outcome,
+            "exit_code": result.exit_code,
+            "duration_ms": result.duration_ms,
+            "tests_run": result.result.get("tests_run") if result.result else 0,
+            "tests_passed": result.result.get("tests_passed") if result.result else 0,
+            "tests_failed": result.result.get("tests_failed") if result.result else 0,
+            "coverage": result.result.get("coverage") if result.result else 0.0,
+        }
+
+        if result.outcome != "OK":
+            logger.warning("sandbox_execution_failed", run_id=str(ctx.run.id), outcome=result.outcome)
+            # Don't raise - let scoring phase handle it
+
+        logger.info("phase_sandbox_executing_complete", run_id=str(ctx.run.id), outcome=result.outcome)
+
+    async def _phase_scoring(self, ctx: PhaseContext) -> None:
         """Phase 7: Compute trust score."""
-        logger.info("phase_scoring", run_id=str(run.id))
+        logger.info("phase_scoring", run_id=str(ctx.run.id))
         await asyncio.sleep(0.1)
 
-    async def _phase_reporting(
-        self, session: Session, run: AnalysisRun, *args: Any, **kwargs: Any
-    ) -> None:
+    async def _phase_reporting(self, ctx: PhaseContext) -> None:
         """Phase 8: Report results."""
-        logger.info("phase_reporting", run_id=str(run.id))
+        logger.info("phase_reporting", run_id=str(ctx.run.id))
         await asyncio.sleep(0.1)
 
     async def _update_check_run_phase(
@@ -421,17 +739,17 @@ class Worker:
             coverage = getattr(run, cov_key, None)
             state = getattr(run, state_key, None)
             if score is not None:
-                summary_lines.append(
-                    f"- **{dim}**: {score:.1f} (coverage: {coverage:.1%}, state: {state})"
-                )
+                summary_lines.append(f"- **{dim}**: {score:.1f} (coverage: {coverage:.1%}, state: {state})")
 
-        summary_lines.extend([
-            "",
-            f"**Verified findings**: {run.verified_count}",
-            f"**High severity**: {run.high_count}",
-            f"**Medium severity**: {run.medium_count}",
-            f"**Low severity**: {run.low_count}",
-        ])
+        summary_lines.extend(
+            [
+                "",
+                f"**Verified findings**: {run.verified_count}",
+                f"**High severity**: {run.high_count}",
+                f"**Medium severity**: {run.medium_count}",
+                f"**Low severity**: {run.low_count}",
+            ]
+        )
 
         return CheckRunOutput(
             title=f"CodeTrust Analysis Complete - Trust Score: {trust_score}",

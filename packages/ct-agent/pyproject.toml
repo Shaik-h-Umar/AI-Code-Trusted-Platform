@@ -7,6 +7,8 @@ dependencies = [
   "tree-sitter>=0.21",
   "tree-sitter-python>=0.21",
   "defusedxml>=0.7.1",
+  "mutmut>=2.4",
+  "pytest-json-report>=1.5",
 ]
 
 [project.scripts]

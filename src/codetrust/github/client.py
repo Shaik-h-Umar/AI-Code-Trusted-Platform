@@ -21,6 +21,7 @@ HTTP_UNAUTHORIZED = 401
 @dataclass
 class InstallationToken:
     """Cached installation access token with expiry tracking."""
+
     token: str
     expires_at: datetime
     installation_id: int
@@ -32,6 +33,7 @@ class InstallationToken:
 
 class CheckRunOutput(BaseModel):
     """GitHub Check Run output structure."""
+
     title: str = Field(..., max_length=255)
     summary: str = Field(..., max_length=65535)
     text: str | None = Field(default=None, max_length=65535)
@@ -41,6 +43,7 @@ class CheckRunOutput(BaseModel):
 
 class CheckRunCreate(BaseModel):
     """Request body for creating a check run."""
+
     name: str = "CodeTrust Analysis"
     head_sha: str
     status: str = "queued"  # queued, in_progress, completed
@@ -53,6 +56,7 @@ class CheckRunCreate(BaseModel):
 
 class CheckRunUpdate(BaseModel):
     """Request body for updating a check run."""
+
     name: str | None = None
     status: str | None = None
     conclusion: str | None = None
@@ -184,7 +188,7 @@ class GitHubAppClient:
 
             if response.status_code in (429, 500, 502, 503, 504) and attempt < max_retries - 1:
                 # Retry with exponential backoff
-                delay = base_delay * (2 ** attempt)
+                delay = base_delay * (2**attempt)
                 # Respect Retry-After header if present
                 retry_after = response.headers.get("Retry-After")
                 if retry_after:
@@ -385,7 +389,7 @@ class GitHubAppClient:
         annotations: list[dict[str, Any]], batch_size: int = 50
     ) -> list[list[dict[str, Any]]]:
         """Split annotations into batches of max batch_size."""
-        return [annotations[i:i + batch_size] for i in range(0, len(annotations), batch_size)]
+        return [annotations[i : i + batch_size] for i in range(0, len(annotations), batch_size)]
 
     async def update_check_run_with_annotations(
         self,

@@ -208,9 +208,7 @@ class TestStuckJobReaper:
         assert actions == []
         mock_session.commit.assert_not_called()
 
-    def test_scan_and_recover_requeue(
-        self, reaper: StuckJobReaper, mock_session: MagicMock
-    ) -> None:
+    def test_scan_and_recover_requeue(self, reaper: StuckJobReaper, mock_session: MagicMock) -> None:
         """Test scan recovers stuck job by requeueing (attempt < max_attempts)."""
         now = datetime.now(UTC)
         run_id = uuid4()
@@ -218,10 +216,18 @@ class TestStuckJobReaper:
 
         # Mock stuck run row
         stuck_row = MagicMock()
-        stuck_row.__iter__.return_value = iter([
-            run_id, org_id, "SANDBOX_EXECUTING", 1, 3, "worker-1",
-            now - timedelta(minutes=10), now - timedelta(minutes=5)
-        ])
+        stuck_row.__iter__.return_value = iter(
+            [
+                run_id,
+                org_id,
+                "SANDBOX_EXECUTING",
+                1,
+                3,
+                "worker-1",
+                now - timedelta(minutes=10),
+                now - timedelta(minutes=5),
+            ]
+        )
 
         mock_session.execute.return_value.fetchall.return_value = [stuck_row]
 
@@ -272,10 +278,18 @@ class TestStuckJobReaper:
 
         # Mock stuck run row with attempt >= max_attempts
         stuck_row = MagicMock()
-        stuck_row.__iter__.return_value = iter([
-            run_id, org_id, "SCORING", 3, 3, "worker-1",
-            now - timedelta(minutes=10), now - timedelta(minutes=5)
-        ])
+        stuck_row.__iter__.return_value = iter(
+            [
+                run_id,
+                org_id,
+                "SCORING",
+                3,
+                3,
+                "worker-1",
+                now - timedelta(minutes=10),
+                now - timedelta(minutes=5),
+            ]
+        )
 
         mock_session.execute.return_value.fetchall.return_value = [stuck_row]
 
@@ -313,19 +327,25 @@ class TestStuckJobReaper:
             },
         )
 
-    def test_scan_and_recover_skip_missing_run(
-        self, reaper: StuckJobReaper, mock_session: MagicMock
-    ) -> None:
+    def test_scan_and_recover_skip_missing_run(self, reaper: StuckJobReaper, mock_session: MagicMock) -> None:
         """Test scan skips row when run not found in DB."""
         now = datetime.now(UTC)
         run_id = uuid4()
         org_id = uuid4()
 
         stuck_row = MagicMock()
-        stuck_row.__iter__.return_value = iter([
-            run_id, org_id, "SANDBOX_EXECUTING", 1, 3, "worker-1",
-            now - timedelta(minutes=10), now - timedelta(minutes=5)
-        ])
+        stuck_row.__iter__.return_value = iter(
+            [
+                run_id,
+                org_id,
+                "SANDBOX_EXECUTING",
+                1,
+                3,
+                "worker-1",
+                now - timedelta(minutes=10),
+                now - timedelta(minutes=5),
+            ]
+        )
 
         mock_session.execute.return_value.fetchall.return_value = [stuck_row]
         mock_session.get.return_value = None  # Run not found
