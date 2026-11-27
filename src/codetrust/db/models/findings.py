@@ -105,7 +105,9 @@ class Finding(Base, UUIDMixin, TimestampMixin):
     run: Mapped[AnalysisRun] = relationship(back_populates="findings")
     primary_evidence: Mapped[EvidenceArtifact | None] = relationship(foreign_keys=[primary_evidence_id])
     evidence_artifacts: Mapped[list[EvidenceArtifact]] = relationship(
-        back_populates="finding", cascade="all, delete-orphan"
+        back_populates="finding",
+        foreign_keys="EvidenceArtifact.finding_id",
+        cascade="all, delete-orphan",
     )
 
     __table_args__ = (
@@ -230,7 +232,10 @@ class EvidenceArtifact(Base, UUIDMixin, TimestampMixin):
     # Relationships
     org: Mapped[Organization] = relationship(backref="evidence_artifacts")
     run: Mapped[AnalysisRun] = relationship(back_populates="evidence")
-    finding: Mapped[Finding | None] = relationship(back_populates="evidence_artifacts")
+    finding: Mapped[Finding | None] = relationship(
+        back_populates="evidence_artifacts",
+        foreign_keys=[finding_id],
+    )
     llm_call: Mapped[LLMCall | None] = relationship(backref="evidence_artifacts")
 
     __table_args__ = (

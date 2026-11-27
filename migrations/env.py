@@ -9,6 +9,7 @@ from sqlalchemy import create_engine, pool
 # Add the project root to the path so we can import codetrust
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from codetrust.config import Settings
 from codetrust.db.models import (  # noqa: F401
     audit,
     findings,
@@ -28,11 +29,14 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# Get DATABASE_URL from environment
+# Get DATABASE_URL from environment or construct from settings
 # Format: postgresql+psycopg://user:pass@host:port/dbname
 database_url = os.getenv("DATABASE_URL")
 if not database_url:
-    raise RuntimeError("DATABASE_URL environment variable is required")
+    # Construct from settings (loads .env and ./secrets)
+    settings = Settings()
+    settings.load_secrets_from_files()
+    database_url = settings.migrator_database_url
 
 # Override sqlalchemy.url from config
 config.set_main_option("sqlalchemy.url", database_url)

@@ -44,6 +44,8 @@ services:
     command: [ "alembic", "upgrade", "head" ]
     secrets: [ db_migrator_password ]
     depends_on: { postgres: { condition: service_healthy } }
+    environment:
+      DB_HOST: "postgres"
     networks: [ ct_data ]
 
   api:
@@ -54,6 +56,7 @@ services:
       postgres: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
     environment:
+      DB_HOST: "postgres"
       HTTPS_PROXY: "http://egress-proxy:8888"
       NO_PROXY: "postgres,localhost"
     networks: [ ct_data, ct_egress, ct_edge ]
@@ -71,6 +74,7 @@ services:
       postgres: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
     environment:
+      DB_HOST: "postgres"
       HTTPS_PROXY: "http://egress-proxy:8888"
       NO_PROXY: "postgres,localhost"
       SANDBOX_DOCKER_HOST: "unix:///run/sandbox/podman.sock"

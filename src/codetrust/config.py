@@ -35,7 +35,7 @@ class Settings(BaseSettings):
         return self.app_env
 
     # ---- Database ----
-    db_host: str = Field(default="postgres", alias="DB_HOST")
+    db_host: str = Field(default="localhost", alias="DB_HOST")
     db_port: int = Field(default=5432, alias="DB_PORT")
     db_name: str = Field(default="codetrust", alias="DB_NAME")
     db_app_user: str = Field(default="codetrust_app", alias="DB_APP_USER")
@@ -114,8 +114,16 @@ class Settings(BaseSettings):
     session_signing_key: SecretStr | None = Field(default=None, alias="SESSION_SIGNING_KEY")
     field_encryption_keys: SecretStr | None = Field(default=None, alias="FIELD_ENCRYPTION_KEYS")
 
-    def load_secrets_from_files(self, secrets_dir: Path = Path("/run/secrets")) -> None:
-        """Load secret values from Docker secrets files."""
+    def load_secrets_from_files(self, secrets_dir: Path | None = None) -> None:
+        """Load secret values from Docker secrets files or local secrets directory."""
+        # Default to Docker secrets path, but also check local ./secrets for host dev
+        search_dirs = []
+        if secrets_dir:
+            search_dirs.append(secrets_dir)
+        else:
+            search_dirs.append(Path("/run/secrets"))  # Docker secrets
+            search_dirs.append(Path.cwd() / "secrets")  # Local dev secrets
+
         secret_mapping = {
             "db_app_password": "db_app_password",
             "db_migrator_password": "db_migrator_password",
@@ -129,10 +137,14 @@ class Settings(BaseSettings):
         }
 
         for attr, filename in secret_mapping.items():
-            secret_path = secrets_dir / filename
-            if secret_path.exists() and not getattr(self, attr):
-                value = secret_path.read_text().strip()
-                setattr(self, attr, SecretStr(value))
+            if getattr(self, attr):
+                continue
+            for search_dir in search_dirs:
+                secret_path = search_dir / filename
+                if secret_path.exists():
+                    value = secret_path.read_text().strip()
+                    setattr(self, attr, SecretStr(value))
+                    break
 
     def get_webhook_secret_bytes(self) -> bytes:
         """Get webhook secret as bytes for HMAC verification."""

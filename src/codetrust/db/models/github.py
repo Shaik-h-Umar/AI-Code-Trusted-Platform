@@ -158,7 +158,9 @@ class PullRequest(Base, UUIDMixin, TimestampMixin):
     org: Mapped[Organization] = relationship(backref="pull_requests")
     repository: Mapped[Repository] = relationship(back_populates="pull_requests")
     analysis_runs: Mapped[list[AnalysisRun]] = relationship(
-        back_populates="pull_request", cascade="all, delete-orphan"
+        back_populates="pull_request",
+        foreign_keys="AnalysisRun.pull_request_id",
+        cascade="all, delete-orphan",
     )
     latest_run: Mapped[AnalysisRun | None] = relationship(foreign_keys=[latest_run_id])
 

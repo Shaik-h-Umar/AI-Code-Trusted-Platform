@@ -28,8 +28,8 @@ services:
       # SANDBOX_DOCKER_HOST: "unix:///run/user/$(id -u)/docker.sock"
 
   postgres:
-    # Expose postgres port for local debugging tools
-    ports: [ "127.0.0.1:5432:5432" ]
+    # Expose postgres port for local debugging tools (5433 to avoid conflict with system postgres on 5432)
+    ports: [ "127.0.0.1:5433:5432" ]
 
   egress-proxy:
     # Expose proxy port for debugging

@@ -146,7 +146,10 @@ class AnalysisRun(Base, UUIDMixin, TimestampMixin):
     # Relationships
     org: Mapped[Organization] = relationship(backref="analysis_runs")
     repository: Mapped[Repository] = relationship(back_populates="analysis_runs")
-    pull_request: Mapped[PullRequest] = relationship(back_populates="analysis_runs")
+    pull_request: Mapped[PullRequest] = relationship(
+        back_populates="analysis_runs",
+        foreign_keys=[pull_request_id],
+    )
     events: Mapped[list[AnalysisRunEvent]] = relationship(back_populates="run", cascade="all, delete-orphan")
     llm_call_records: Mapped[list[LLMCall]] = relationship(back_populates="run", cascade="all, delete-orphan")
     findings: Mapped[list[Finding]] = relationship(back_populates="run", cascade="all, delete-orphan")
@@ -316,7 +319,7 @@ class LLMCall(Base, UUIDMixin):
     created_at: Mapped[datetime] = mapped_column(nullable=False, default=datetime.utcnow)
 
     # Relationships
-    run: Mapped[AnalysisRun] = relationship(back_populates="llm_calls")
+    run: Mapped[AnalysisRun] = relationship(back_populates="llm_call_records")
 
     __table_args__ = (
         Index("ix_llm_calls_run", "analysis_run_id", "created_at"),
