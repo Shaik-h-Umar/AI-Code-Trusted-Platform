@@ -1057,90 +1057,63 @@ def get_live_schema(conn: psycopg.Connection) -> dict[str, set[str]]:
     # Get constraints (including PK, FK, UNIQUE, CHECK)
     # Use separate queries for different constraint types to avoid duplicate columns
     with conn.cursor(row_factory=dict_row) as cur:
-        # CHECK constraints
+        # CHECK constraints - use pg_constraint for full definition (information_schema.check_constraints doesn't always have check_clause)
         cur.execute("""
             SELECT
-                tc.table_name,
-                tc.constraint_name,
-                tc.constraint_type,
-                cc.check_clause
-            FROM information_schema.table_constraints tc
-            LEFT JOIN information_schema.check_constraints cc ON tc.constraint_name = cc.constraint_name
-            WHERE tc.table_schema = 'public'
-              AND tc.constraint_type = 'CHECK'
-            ORDER BY tc.table_name, tc.constraint_name
+                cl.relname as table_name,
+                c.conname as constraint_name,
+                pg_get_constraintdef(c.oid) as constraint_def
+            FROM pg_constraint c
+            JOIN pg_class cl ON c.conrelid = cl.oid
+            JOIN pg_namespace n ON cl.relnamespace = n.oid
+            WHERE n.nspname = 'public'
+              AND c.contype = 'c'
+            ORDER BY cl.relname, c.conname
         """)
         for row in cur.fetchall():
             constraint_name = row["constraint_name"]
             if constraint_name.endswith("_not_null"):
                 continue
 
-            constr_def = f"{row['constraint_type']}"
-            if row["check_clause"]:
-                constr_def += f" CHECK ({row['check_clause']})"
-
-            normalized = normalize_constraint_def(constr_def)
+            constraint_def = row["constraint_def"]
+            normalized = normalize_constraint_def(constraint_def)
             objects["constraints"].add(f"{row['table_name']}:{constraint_name}:{normalized}")
 
-    # UNIQUE, PRIMARY KEY, FOREIGN KEY constraints - get columns from key_column_usage only
+    # UNIQUE, PRIMARY KEY, FOREIGN KEY constraints - use pg_constraint for full definition
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute("""
             SELECT
-                tc.table_name,
-                tc.constraint_name,
-                tc.constraint_type,
-                array_agg(kcu.column_name ORDER BY kcu.ordinal_position) FILTER (WHERE kcu.column_name IS NOT NULL) as column_names,
-                (
-                    SELECT ccu2.table_name
-                    FROM information_schema.constraint_column_usage ccu2
-                    WHERE ccu2.constraint_name = tc.constraint_name
-                      AND ccu2.table_schema = 'public'
-                    LIMIT 1
-                ) AS foreign_table_name
-            FROM information_schema.table_constraints tc
-            LEFT JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name
-            WHERE tc.table_schema = 'public'
-              AND tc.constraint_type IN ('UNIQUE', 'PRIMARY KEY', 'FOREIGN KEY')
-            GROUP BY tc.table_name, tc.constraint_name, tc.constraint_type
-            ORDER BY tc.table_name, tc.constraint_name
+                cl.relname as table_name,
+                c.conname as constraint_name,
+                c.contype,
+                pg_get_constraintdef(c.oid) as constraint_def
+            FROM pg_constraint c
+            JOIN pg_class cl ON c.conrelid = cl.oid
+            JOIN pg_namespace n ON cl.relnamespace = n.oid
+            WHERE n.nspname = 'public'
+              AND c.contype IN ('u', 'p', 'f')
+            ORDER BY cl.relname, c.conname
         """)
         for row in cur.fetchall():
             constraint_name = row["constraint_name"]
+            table_name = row["table_name"]
+            constraint_def = row["constraint_def"]
+            contype = row["contype"]
+
+            # Map contype to constraint_type string
+            contype_map = {"u": "UNIQUE", "p": "PRIMARY KEY", "f": "FOREIGN KEY"}
+            constraint_type = contype_map.get(contype, "UNKNOWN")
 
             # Normalize PRIMARY KEY constraint name for comparison
             # PostgreSQL auto-generates names like table_name_pkey
             # Expected schema uses __pkey__ as placeholder
-            if row["constraint_type"] == "PRIMARY KEY":
-                expected_pk_name = f"{row['table_name']}_pkey"
+            if constraint_type == "PRIMARY KEY":
+                expected_pk_name = f"{table_name}_pkey"
                 if constraint_name == expected_pk_name:
                     constraint_name = "__pkey__"
 
-            # Parse PostgreSQL array string to Python list
-            column_names = _parse_pg_array(row["column_names"]) if row["column_names"] else []
-
-            constr_def = f"{row['constraint_type']}"
-            if column_names:
-                constr_def += f" ({','.join(column_names)})"
-            if row["foreign_table_name"] and row["constraint_type"] == "FOREIGN KEY":
-                # For foreign keys, get referenced columns in order using pg_constraint
-                with conn.cursor(row_factory=dict_row) as fk_cur:
-                    fk_cur.execute(
-                        """
-                        SELECT a.attname
-                        FROM pg_attribute a
-                        JOIN pg_constraint c ON a.attrelid = c.confrelid
-                        WHERE c.conname = %s
-                          AND a.attnum = ANY(c.confkey)
-                        ORDER BY array_position(c.confkey, a.attnum)
-                    """,
-                        (constraint_name,),
-                    )
-                    fk_columns = [r["attname"] for r in fk_cur.fetchall()]
-                    if fk_columns:
-                        constr_def += f" REFERENCES {row['foreign_table_name']}({','.join(fk_columns)})"
-
-            normalized = normalize_constraint_def(constr_def)
-            objects["constraints"].add(f"{row['table_name']}:{constraint_name}:{normalized}")
+            normalized = normalize_constraint_def(constraint_def)
+            objects["constraints"].add(f"{table_name}:{constraint_name}:{normalized}")
 
     # Get triggers
     with conn.cursor(row_factory=dict_row) as cur:

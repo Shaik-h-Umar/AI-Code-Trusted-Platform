@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
+    Enum,
     ForeignKey,
     Index,
     Numeric,
@@ -279,8 +280,14 @@ class AnalysisRunEvent(Base):
         nullable=False,
     )
     occurred_at: Mapped[datetime] = mapped_column(nullable=False, default=datetime.utcnow)
-    from_status: Mapped[AnalysisStatus | None] = mapped_column(nullable=True)
-    to_status: Mapped[AnalysisStatus] = mapped_column(nullable=False)
+    from_status: Mapped[AnalysisStatus | None] = mapped_column(
+        Enum(AnalysisStatus, name="analysis_status", native_enum=True, create_constraint=True),
+        nullable=True,
+    )
+    to_status: Mapped[AnalysisStatus] = mapped_column(
+        Enum(AnalysisStatus, name="analysis_status", native_enum=True, create_constraint=True),
+        nullable=False,
+    )
     worker_id: Mapped[str | None] = mapped_column(Text, nullable=True)
     detail: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
 

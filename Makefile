@@ -30,6 +30,9 @@ tunnel:          ## expose local API for GitHub webhooks
 migrate:         ## apply migrations
 	$(UV) run alembic upgrade head
 
+seed:            ## seed dev database with sample data (idempotent)
+	$(UV) run python scripts/seed_dev_data.py
+
 lint:            ## ruff + mypy + import-linter
 	$(UV) run ruff check . && $(UV) run ruff format --check . && $(UV) run mypy && $(UV) run lint-imports
 

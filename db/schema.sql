@@ -186,6 +186,7 @@ CREATE TABLE pull_requests (
     head_repo_full_name text,
     is_fork             boolean     NOT NULL DEFAULT false,
     latest_head_sha     text        NOT NULL CHECK (latest_head_sha ~ '^[0-9a-f]{40}$'),
+    base_sha            text        CHECK (base_sha IS NULL OR base_sha ~ '^[0-9a-f]{40}$'),
     latest_run_id       uuid,                                        -- FK added after analysis_runs (circular)
     opened_at           timestamptz,
     closed_at           timestamptz,
@@ -234,6 +235,7 @@ CREATE TABLE analysis_runs (
     scoring_version     text        NOT NULL,
     sandbox_image_digest text,
     config_snapshot     jsonb       NOT NULL DEFAULT '{}'::jsonb,     -- repository policy at run time
+    extra_data          jsonb       NOT NULL DEFAULT '{}'::jsonb,     -- phase execution data (workspace path, changed files, test targets, etc.)
     -- ---- risk profile ----
     risk_score          smallint    CHECK (risk_score BETWEEN 0 AND 100),
     risk_tier           risk_tier,
@@ -292,7 +294,8 @@ CREATE TABLE analysis_runs (
             AND score_lower <= trust_score AND trust_score <= score_upper)),
     CONSTRAINT ck_run_lock_pair CHECK ((locked_by IS NULL) = (locked_at IS NULL)),
     CONSTRAINT ck_run_jsonb_obj CHECK (jsonb_typeof(risk_profile) = 'object' AND jsonb_typeof(score_breakdown) = 'object'
-                                       AND jsonb_typeof(checkpoint) = 'object' AND jsonb_typeof(config_snapshot) = 'object')
+                                       AND jsonb_typeof(checkpoint) = 'object' AND jsonb_typeof(config_snapshot) = 'object'
+                                       AND jsonb_typeof(extra_data) = 'object')
 );
 -- queue claim
 CREATE INDEX ix_runs_queue ON analysis_runs (next_attempt_at, queued_at) WHERE status = 'QUEUED';
