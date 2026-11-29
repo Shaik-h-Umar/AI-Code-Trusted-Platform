@@ -1,11 +1,11 @@
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, GitPullRequest, Database, ChevronLeft, ChevronRight, Building2, Menu } from 'lucide-react';
+import { LayoutDashboard, GitPullRequest, Database, ChevronLeft, ChevronRight, Building2, Menu, Home } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '@/utils/cn';
 import { Button } from '@/components/ui/Button';
 
 const NAV_ITEMS = [
-  { path: '/', label: 'Overview', icon: LayoutDashboard },
+  { path: '/overview', label: 'Overview', icon: LayoutDashboard },
   { path: '/runs', label: 'Verification Runs', icon: GitPullRequest },
   { path: '/repositories', label: 'Repositories', icon: Database },
 ] as const;
@@ -27,7 +27,7 @@ export function Sidebar() {
               <Menu className="w-4 h-4 text-white" />
             </div>
             <div className="min-w-0">
-              <NavLink to="/" className="font-semibold text-sm text-text-primary truncate block">CodeTrust</NavLink>
+              <NavLink to="/overview" className="font-semibold text-sm text-text-primary truncate block">CodeTrust</NavLink>
               <span className="text-[10px] text-text-muted uppercase tracking-wider">Organization</span>
             </div>
           </div>
@@ -69,6 +69,18 @@ export function Sidebar() {
               <span className="text-text-secondary truncate">Workspace: CodeTrust</span>
             </div>
             <p className="px-2 text-text-muted">v0.1.0 · AI Code Verification</p>
+            <NavLink
+              to="/"
+              className={({ isActive }) =>
+                cn(
+                  'flex items-center gap-2 px-2 py-1.5 rounded-md text-text-secondary hover:text-text-primary hover:bg-bg-tertiary transition-all duration-[var(--duration-fast)] font-medium text-sm',
+                  isActive && 'bg-primary-muted text-primary'
+                )
+              }
+            >
+              <Home className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
+              <span className="truncate">Landing</span>
+            </NavLink>
           </div>
         )}
       </div>
