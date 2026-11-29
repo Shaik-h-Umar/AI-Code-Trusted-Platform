@@ -1,15 +1,35 @@
-import { useDataMode } from '@/hooks/useApi';
+import { useDataModeContext } from '@/contexts/DataModeContext';
 import { useApiHealth } from '@/hooks/useApi';
 import { Wifi, WifiOff, Sun, Moon } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { useEffect, useState } from 'react';
 
 export function TopBar() {
-  const mode = useDataMode();
+  const { mode, setMode } = useDataModeContext();
   const { health, loading } = useApiHealth();
+  const [isDark, setIsDark] = useState(false);
 
   const isHealthy = health?.status === 'ready';
+
+  // Initialize theme from localStorage
+  useEffect(() => {
+    const stored = localStorage.getItem('theme');
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const dark = stored === 'dark' || (!stored && prefersDark);
+    setIsDark(dark);
+    document.documentElement.classList.toggle('dark', dark);
+    document.documentElement.classList.toggle('light', !dark);
+  }, []);
+
+  const toggleTheme = () => {
+    const newDark = !isDark;
+    setIsDark(newDark);
+    document.documentElement.classList.toggle('dark', newDark);
+    document.documentElement.classList.toggle('light', !newDark);
+    localStorage.setItem('theme', newDark ? 'dark' : 'light');
+  };
 
   return (
     <header className="sticky top-0 z-30 h-14 bg-bg-secondary/80 backdrop-blur-sm border-b border-border-primary flex items-center justify-between px-4">
@@ -32,7 +52,7 @@ export function TopBar() {
           <Button
             variant={mode === 'live' ? 'primary' : 'ghost'}
             size="sm"
-            onClick={() => window.dispatchEvent(new CustomEvent('toggle-data-mode', { detail: 'live' }))}
+            onClick={() => setMode('live')}
             className="min-w-[60px]"
           >
             Live
@@ -40,7 +60,7 @@ export function TopBar() {
           <Button
             variant={mode === 'demo' ? 'primary' : 'ghost'}
             size="sm"
-            onClick={() => window.dispatchEvent(new CustomEvent('toggle-data-mode', { detail: 'demo' }))}
+            onClick={() => setMode('demo')}
             className="min-w-[60px]"
           >
             Demo
@@ -52,9 +72,8 @@ export function TopBar() {
           {loading ? 'Checking' : isHealthy ? 'Connected' : 'Offline'}
         </Badge>
 
-        <Button variant="ghost" size="sm" className="hidden lg:flex items-center gap-1.5">
-          <Sun className="w-4 h-4" />
-          <Moon className="w-4 h-4" />
+        <Button variant="ghost" size="sm" onClick={toggleTheme} className="hidden lg:flex items-center gap-1.5" aria-label="Toggle theme">
+          {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
         </Button>
       </div>
     </header>

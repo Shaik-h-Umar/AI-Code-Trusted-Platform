@@ -8,6 +8,9 @@ export function useDataMode(): DataMode {
   const [mode, setMode] = useState<DataMode>(getDataMode());
   useEffect(() => {
     subscribeToModeChange(() => setMode(getDataMode()));
+    const handleModeChange = () => setMode(getDataMode());
+    window.addEventListener('data-mode-changed', handleModeChange);
+    return () => window.removeEventListener('data-mode-changed', handleModeChange);
   }, []);
   return mode;
 }
@@ -55,6 +58,14 @@ export function useOverview() {
   }, []);
 
   useEffect(() => { fetch(); }, [fetch]);
+
+  // Refetch when data mode changes
+  useEffect(() => {
+    const handleModeChange = () => fetch();
+    window.addEventListener('data-mode-changed', handleModeChange);
+    return () => window.removeEventListener('data-mode-changed', handleModeChange);
+  }, [fetch]);
+
   return { data, loading, error, refetch: fetch };
 }
 
@@ -77,6 +88,14 @@ export function useRuns(params: ListRunsParams = {}) {
   }, [params]);
 
   useEffect(() => { fetch(); }, [fetch]);
+
+  // Refetch when data mode changes
+  useEffect(() => {
+    const handleModeChange = () => fetch();
+    window.addEventListener('data-mode-changed', handleModeChange);
+    return () => window.removeEventListener('data-mode-changed', handleModeChange);
+  }, [fetch]);
+
   return { data, loading, error, refetch: fetch };
 }
 
@@ -100,6 +119,14 @@ export function useRun(runId: string | null) {
   }, [runId]);
 
   useEffect(() => { fetch(); }, [fetch]);
+
+  // Refetch when data mode changes
+  useEffect(() => {
+    const handleModeChange = () => fetch();
+    window.addEventListener('data-mode-changed', handleModeChange);
+    return () => window.removeEventListener('data-mode-changed', handleModeChange);
+  }, [fetch]);
+
   return { data, loading, error, refetch: fetch };
 }
 
@@ -122,6 +149,14 @@ export function useRepositories() {
   }, []);
 
   useEffect(() => { fetch(); }, [fetch]);
+
+  // Refetch when data mode changes
+  useEffect(() => {
+    const handleModeChange = () => fetch();
+    window.addEventListener('data-mode-changed', handleModeChange);
+    return () => window.removeEventListener('data-mode-changed', handleModeChange);
+  }, [fetch]);
+
   return { data, loading, error, refetch: fetch };
 }
 

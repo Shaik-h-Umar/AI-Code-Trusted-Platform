@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { formatRelativeTime, formatDuration, truncateSha, getStatusBadgeClass } from '@/utils/format';
 import { Badge } from '@/components/ui/Badge';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
@@ -14,10 +14,34 @@ interface RunTableProps {
   total: number;
   page: number;
   pageSize: number;
-  onPageChange: (_page: number) => void;
-  onPageSizeChange: (_size: number) => void;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
+  onSearchChange: (search: string) => void;
+  onStatusChange: (status: string) => void;
+  onRepositoryChange: (repository: string) => void;
+  searchValue: string;
+  statusValue: string;
+  repositoryValue: string;
   loading?: boolean;
 }
+
+const statusOptions = [
+  { value: '', label: 'All Status' },
+  { value: 'QUEUED', label: 'Queued' },
+  { value: 'CLONING', label: 'Cloning' },
+  { value: 'TRIAGING', label: 'Triaging' },
+  { value: 'STATIC_SCANNING', label: 'Static Scanning' },
+  { value: 'GENERATING_TESTS', label: 'Generating Tests' },
+  { value: 'MUTATION_TESTING', label: 'Mutation Testing' },
+  { value: 'SANDBOX_EXECUTING', label: 'Sandbox Executing' },
+  { value: 'SCORING', label: 'Scoring' },
+  { value: 'REPORTING', label: 'Reporting' },
+  { value: 'COMPLETED', label: 'Completed' },
+  { value: 'PARTIAL_COMPLETED', label: 'Partial' },
+  { value: 'FAILED', label: 'Failed' },
+  { value: 'TIMED_OUT', label: 'Timed Out' },
+  { value: 'CANCELLED', label: 'Cancelled' },
+];
 
 export function RunTable({
   runs,
@@ -26,26 +50,14 @@ export function RunTable({
   pageSize,
   onPageChange,
   onPageSizeChange,
+  onSearchChange,
+  onStatusChange,
+  onRepositoryChange,
+  searchValue,
+  statusValue,
+  repositoryValue,
   loading,
 }: RunTableProps) {
-  const statusOptions = [
-    { value: '', label: 'All Status' },
-    { value: 'QUEUED', label: 'Queued' },
-    { value: 'CLONING', label: 'Cloning' },
-    { value: 'TRIAGING', label: 'Triaging' },
-    { value: 'STATIC_SCANNING', label: 'Static Scanning' },
-    { value: 'GENERATING_TESTS', label: 'Generating Tests' },
-    { value: 'MUTATION_TESTING', label: 'Mutation Testing' },
-    { value: 'SANDBOX_EXECUTING', label: 'Sandbox Executing' },
-    { value: 'SCORING', label: 'Scoring' },
-    { value: 'REPORTING', label: 'Reporting' },
-    { value: 'COMPLETED', label: 'Completed' },
-    { value: 'PARTIAL_COMPLETED', label: 'Partial' },
-    { value: 'FAILED', label: 'Failed' },
-    { value: 'TIMED_OUT', label: 'Timed Out' },
-    { value: 'CANCELLED', label: 'Cancelled' },
-  ];
-
   return (
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
@@ -54,13 +66,32 @@ export function RunTable({
             placeholder="Search PR, branch, commit..."
             className="w-full sm:w-64"
             aria-label="Search runs"
+            value={searchValue}
+            onChange={e => onSearchChange(e.target.value)}
           />
           <Select
             options={statusOptions}
             placeholder="Filter by status"
             className="w-full sm:w-40"
             aria-label="Filter by status"
+            value={statusValue}
+            onChange={e => onStatusChange(e.target.value)}
           />
+          {repositoryValue && (
+            <div className="flex items-center gap-2 px-3 py-2 bg-accent-primary/10 border border-accent-primary/20 rounded-lg">
+              <span className="text-xs text-accent-primary font-medium">Repo:</span>
+              <span className="text-xs text-text-secondary font-mono">{repositoryValue}</span>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="p-0 h-6 w-6"
+                onClick={() => onRepositoryChange('')}
+                aria-label="Clear repository filter"
+              >
+                <X className="w-3 h-3" />
+              </Button>
+            </div>
+          )}
         </div>
         <div className="text-sm text-text-secondary">
           Showing {runs.length} of {total} runs

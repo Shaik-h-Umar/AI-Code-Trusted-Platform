@@ -4,16 +4,19 @@ import { Overview } from '@/pages/Overview';
 import { Runs } from '@/pages/Runs';
 import { RunDetail } from '@/pages/RunDetail';
 import { Repositories } from '@/pages/Repositories';
+import { DataModeProvider } from '@/contexts/DataModeContext';
 
 export function App() {
   return (
-    <Routes>
-      <Route element={<Layout />}>
-        <Route path="/" element={<Overview />} />
-        <Route path="/runs" element={<Runs />} />
-        <Route path="/runs/:runId" element={<RunDetail />} />
-        <Route path="/repositories" element={<Repositories />} />
-      </Route>
-    </Routes>
+    <DataModeProvider>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route path="/" element={<Overview />} />
+          <Route path="/runs" element={<Runs />} />
+          <Route path="/runs/:runId" element={<RunDetail />} />
+          <Route path="/repositories" element={<Repositories />} />
+        </Route>
+      </Routes>
+    </DataModeProvider>
   );
 }

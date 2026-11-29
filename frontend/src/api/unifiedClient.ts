@@ -18,18 +18,34 @@ const HEALTH_CHECK_INTERVAL = 30000;
 
 const listeners = new Set<() => void>();
 
+function initializeMode(): DataMode {
+  if (typeof window !== 'undefined') {
+    const stored = localStorage.getItem('dataMode') as DataMode | null;
+    if (stored === 'live' || stored === 'demo') {
+      currentMode = stored;
+    }
+  }
+  return currentMode;
+}
+
+// Initialize on module load
+initializeMode();
+
 export function getDataMode(): DataMode {
   return currentMode;
 }
 
 export function setDataMode(mode: DataMode) {
   currentMode = mode;
+  if (typeof window !== 'undefined') {
+    localStorage.setItem('dataMode', mode);
+  }
   listeners.forEach(cb => cb());
 }
 
 export function subscribeToModeChange(cb: () => void) {
   listeners.add(cb);
-  return () => listeners.delete(cb);
+  return () => { listeners.delete(cb); };
 }
 
 export async function ensureHealthyMode(): Promise<DataMode> {

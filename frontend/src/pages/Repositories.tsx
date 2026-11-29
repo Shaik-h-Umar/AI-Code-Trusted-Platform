@@ -4,6 +4,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { formatNumber } from '@/utils/format';
 import { GitBranch, Shield, AlertCircle } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { cn } from '@/utils/cn';
 
 export function Repositories() {
   const { data, loading, error } = useRepositories();
@@ -89,7 +91,9 @@ export function Repositories() {
                     )}
                   </TableCell>
                   <TableCell>
-                    <button className="text-accent-primary hover:underline text-sm">View</button>
+                    <Link to={`/runs?repository=${encodeURIComponent(repo.full_name)}`} className="text-accent-primary hover:underline text-sm">
+                      View
+                    </Link>
                   </TableCell>
                 </TableRow>
               ))}
@@ -133,5 +137,3 @@ export function Repositories() {
     </div>
   );
 }
-
-import { cn } from '@/utils/cn';
