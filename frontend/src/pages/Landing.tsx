@@ -1,21 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Sun, Moon, GitBranch, Zap, Shield, Search, Brain, Bug, Terminal, CheckCircle, AlertTriangle, GitPullRequest, ArrowRight, Github, ExternalLink } from 'lucide-react';
+import { Sun, Moon, Zap, Shield, Search, Brain, Terminal, CheckCircle, AlertTriangle, GitPullRequest, ArrowRight, Github, ExternalLink } from 'lucide-react';
 import { useDataModeContext } from '@/contexts/DataModeContext';
 import { cn } from '@/utils/cn';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-
-const PHASES = [
-  { id: 1, name: 'Webhook Ingress', icon: Zap, desc: 'GitHub PR events received via secure webhook', detail: 'HMAC-verified payload, idempotency keys' },
-  { id: 2, name: 'Clone & Prepare', icon: GitBranch, desc: 'Shallow clone PR head & base in isolated workspace', detail: 'Git LFS support, submodule init, .gitignore aware' },
-  { id: 3, name: 'Rootless Sandbox', icon: Terminal, desc: 'Rootless Podman container (--network=none, --read-only)', detail: 'User namespace mapping, seccomp profile, no host access' },
-  { id: 4, name: 'Static Analysis', icon: Search, desc: 'Semgrep, CodeQL, ESLint, TypeScript, Bandit', detail: '120+ rule packs, custom policy DSL, SARIF output' },
-  { id: 5, name: 'Mutation Testing', icon: Bug, desc: 'Stryker/μJava: kill mutants, measure test quality', detail: 'Statement, branch, function mutation operators' },
-  { id: 6, name: 'LLM Triage', icon: Brain, desc: 'GPT-4o / Claude 3.5: CWE mapping, exploitability, fix suggestions', detail: 'Structured JSON output, confidence intervals, sandbox replay' },
-  { id: 7, name: 'Trust Scoring', icon: Shield, desc: 'Weighted dimensions → 0-100 score + confidence interval', detail: 'Exploitability 30%, Mutation 25%, Static 20%, Coverage 15%, Dynamic 10%' },
-  { id: 8, name: 'Gate & Annotate', icon: GitPullRequest, desc: 'GitHub Check Run + PR annotations + merge gate decision', detail: 'POINT (advisory) or LOWER_BOUND (blocking) enforcement' },
-];
 
 const FINDING_EXAMPLE = {
   cwe: 'CWE-89',
@@ -59,9 +48,9 @@ function Navbar() {
           <span className="font-semibold text-lg text-text-primary hidden sm:block">CodeTrust</span>
         </Link>
         <nav className="hidden md:flex items-center gap-6">
-          <a href="#how-it-works" className="text-sm text-text-secondary hover:text-text-primary transition-colors">How It Works</a>
-          <a href="#pipeline" className="text-sm text-text-secondary hover:text-text-primary transition-colors">8-Phase Pipeline</a>
+          <a href="#pipeline" className="text-sm text-text-secondary hover:text-text-primary transition-colors">Pipeline</a>
           <a href="#trust-score" className="text-sm text-text-secondary hover:text-text-primary transition-colors">Trust Score</a>
+          <a href="#architecture" className="text-sm text-text-secondary hover:text-text-primary transition-colors">Architecture</a>
         </nav>
       </div>
       <div className="flex items-center gap-3">
@@ -240,96 +229,97 @@ function Hero() {
   );
 }
 
-function PipelineStrip() {
-  const [activePhase, setActivePhase] = useState(0);
+function SecurityGuarantees() {
+  const guarantees = [
+    {
+      id: 'sandbox',
+      title: 'Rootless Podman Sandboxing',
+      subtitle: '--network=none',
+      icon: Terminal,
+      description: 'Every verification runs in a rootless Podman container with zero network access, read-only filesystem, user namespace mapping, and seccomp profiles. No host access, no secrets leakage, no supply chain risk.',
+      details: [
+        'Rootless: runs as unprivileged user',
+        '--network=none: complete network isolation',
+        '--read-only: immutable container FS',
+        'seccomp: syscall filtering',
+        'UserNS: UID/GID mapping isolation',
+      ],
+      color: 'primary',
+    },
+    {
+      id: 'probes',
+      title: 'Multi-Signal Static + Mutation Probes',
+      subtitle: 'SAST + Mutation Testing',
+      icon: Search,
+      description: 'Layered detection combining 120+ Semgrep/CodeQL/ESLint rule packs with Stryker mutation testing. Static analysis catches known patterns; mutation testing validates test suite effectiveness against injected faults.',
+      details: [
+        'Semgrep + CodeQL + ESLint + Bandit',
+        '120+ curated rule packs, custom DSL',
+        'Stryker/μJava: statement/branch/func mutants',
+        'Mutation score gates test quality',
+        'SARIF output for PR annotations',
+      ],
+      color: 'success',
+    },
+    {
+      id: 'triage',
+      title: 'LLM False-Positive Triage',
+      subtitle: 'GPT-4o / Claude 3.5 Sonnet',
+      icon: Brain,
+      description: 'LLM triage classifies every finding with CWE mapping, exploitability assessment, and fix suggestions. Structured JSON output with confidence intervals enables automated gating while suppressing noise.',
+      details: [
+        'CWE-accurate classification',
+        'Exploitability: NONE/LOW/MEDIUM/HIGH/CRITICAL',
+        'Fix suggestions with code patches',
+        'Confidence intervals (bootstrap 95%)',
+        'Sandbox replay for verification',
+      ],
+      color: 'warning',
+    },
+  ];
 
   return (
     <section id="pipeline" className="py-16 px-4 md:px-8 lg:px-16 bg-bg-tertiary/30 border-y border-border-primary">
       <div className="max-w-7xl mx-auto">
         <div className="text-center mb-12">
-          <h2 id="pipeline-heading" className="text-3xl md:text-4xl font-bold text-text-primary mb-3">8-Phase Verification Pipeline</h2>
+          <h2 id="pipeline-heading" className="text-3xl md:text-4xl font-bold text-text-primary mb-3">Security Guarantees</h2>
           <p className="text-lg text-text-secondary max-w-2xl mx-auto">
-            Every PR flows through our autonomous sandbox—no host access, no network, no secrets leakage.
-            Click any phase to explore the details.
+            Three architectural pillars that make CodeTrust verification trustworthy by default.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          {PHASES.map((phase, index) => (
-            <button
-              key={phase.id}
-              onClick={() => setActivePhase(index)}
-              className={cn(
-                'card p-4 text-left transition-all duration-[var(--duration-normal)] relative overflow-hidden',
-                activePhase === index && 'border-primary bg-primary/5 ring-1 ring-primary'
-              )}
-              aria-pressed={activePhase === index}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {guarantees.map((guarantee) => (
+            <article
+              key={guarantee.id}
+              className="card p-6 md:p-8 relative overflow-hidden transition-all duration-[var(--duration-normal)] hover:border-border-strong hover:shadow-lg"
             >
-              <div className="flex items-start gap-3">
-                <div className={cn(
-                  'w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors',
-                  activePhase === index ? 'bg-primary text-white' : 'bg-bg-tertiary text-primary'
-                )}>
-                  <phase.icon className="w-5 h-5" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="font-mono text-xs text-text-muted">#{phase.id}</span>
-                    <h3 className="font-semibold text-text-primary text-sm">{phase.name}</h3>
-                  </div>
-                  <p className="text-xs text-text-secondary line-clamp-2">{phase.desc}</p>
-                </div>
-              </div>
-              {activePhase === index && (
-                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
-              )}
-            </button>
-          ))}
-        </div>
-
-        <div className="card p-6 md:p-8 animate-in">
-          {(() => {
-            const phase = PHASES[activePhase];
-            return (
-              <>
+              <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-current to-transparent opacity-20" style={{ opacity: 0.3 }} />
+              <div className="relative">
                 <div className="flex items-center gap-3 mb-4">
-                  <div className="w-12 h-12 rounded-lg bg-primary/15 flex items-center justify-center">
-                    <phase.icon className="w-6 h-6 text-primary" />
+                  <div className={cn(
+                    'w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0',
+                    `bg-${guarantee.color}/15 text-${guarantee.color}`
+                  )}>
+                    <guarantee.icon className="w-6 h-6" />
                   </div>
                   <div>
-                    <h3 className="text-xl font-semibold text-text-primary">{phase.name}</h3>
-                    <p className="text-text-secondary text-sm mt-0.5">{phase.desc}</p>
+                    <h3 className="text-lg font-semibold text-text-primary">{guarantee.title}</h3>
+                    <span className="font-mono text-xs text-text-muted bg-bg-tertiary px-2 py-0.5 rounded">{guarantee.subtitle}</span>
                   </div>
                 </div>
-                <div className="bg-bg-tertiary border border-border-primary rounded-lg p-4">
-                  <p className="text-sm text-text-secondary">{phase.detail}</p>
-                </div>
-                {activePhase > 0 && (
-                  <div className="mt-4 flex items-center gap-2 text-sm text-text-muted">
-                    <span>← Previous: </span>
-                    <button
-                      onClick={() => setActivePhase(activePhase - 1)}
-                      className="text-primary hover:underline font-medium"
-                    >
-                      {PHASES[activePhase - 1].name}
-                    </button>
-                  </div>
-                )}
-                {activePhase < PHASES.length - 1 && (
-                  <div className="mt-4 flex items-center gap-2 text-sm text-text-muted">
-                    <span>Next: </span>
-                    <button
-                      onClick={() => setActivePhase(activePhase + 1)}
-                      className="text-primary hover:underline font-medium"
-                    >
-                      {PHASES[activePhase + 1].name}
-                    </button>
-                    <span> →</span>
-                  </div>
-                )}
-              </>
-            );
-          })()}
+                <p className="text-text-secondary text-sm mb-6 leading-relaxed">{guarantee.description}</p>
+                <ul className="space-y-2">
+                  {guarantee.details.map((detail, i) => (
+                    <li key={i} className="flex items-start gap-2 text-xs text-text-secondary">
+                      <span className={cn('w-1.5 h-1.5 rounded-full flex-shrink-0 mt-1.5', `bg-${guarantee.color}`)} />
+                      <span>{detail}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </article>
+          ))}
         </div>
       </div>
     </section>
@@ -437,6 +427,104 @@ function TrustScoreSection() {
   );
 }
 
+function ArchitectureSection() {
+  return (
+    <section id="architecture" className="py-16 px-4 md:px-8 lg:px-16 bg-bg-tertiary/30 border-y border-border-primary">
+      <div className="max-w-7xl mx-auto">
+        <div className="text-center mb-12">
+          <h2 className="text-3xl md:text-4xl font-bold text-text-primary mb-3">Architecture Overview</h2>
+          <p className="text-lg text-text-secondary max-w-2xl mx-auto">
+            How CodeTrust fits into your development workflow—from webhook to gate decision.
+          </p>
+        </div>
+
+        <div className="space-y-8">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
+            <div className="space-y-4">
+              <h3 className="text-xl font-semibold text-text-primary">GitHub Native Integration</h3>
+              <p className="text-text-secondary leading-relaxed">
+                CodeTrust installs as a GitHub App with minimal permissions. PR events are received via
+                HMAC-verified webhooks, processed asynchronously, and results posted back as Check Runs
+                with line-level annotations—no CI/CD pipeline changes required.
+              </p>
+              <ul className="space-y-2 text-sm text-text-secondary">
+                <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-success flex-shrink-0" /> GitHub App (least privilege)</li>
+                <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-success flex-shrink-0" /> Check Run API + PR annotations</li>
+                <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-success flex-shrink-0" /> Required status check support</li>
+                <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-success flex-shrink-0" /> Works with branch protection rules</li>
+              </ul>
+            </div>
+            <div className="bg-bg-card border border-border-primary rounded-xl p-6">
+              <div className="font-mono text-xs text-text-muted mb-4">Webhook → Queue → Workers → Check Run</div>
+              <div className="space-y-3 text-sm">
+                <div className="flex items-center gap-3 p-3 bg-bg-tertiary rounded-lg">
+                  <div className="w-2 h-2 rounded-full bg-primary" />
+                  <span className="text-text-secondary">Webhook received</span>
+                </div>
+                <div className="flex items-center gap-3 p-3 bg-bg-tertiary rounded-lg">
+                  <div className="w-2 h-2 rounded-full bg-warning" />
+                  <span className="text-text-secondary">Queued for processing</span>
+                </div>
+                <div className="flex items-center gap-3 p-3 bg-bg-tertiary rounded-lg">
+                  <div className="w-2 h-2 rounded-full bg-success" />
+                  <span className="text-text-secondary">Sandbox execution</span>
+                </div>
+                <div className="flex items-center gap-3 p-3 bg-bg-tertiary rounded-lg">
+                  <div className="w-2 h-2 rounded-full bg-info" />
+                  <span className="text-text-secondary">LLM triage & scoring</span>
+                </div>
+                <div className="flex items-center gap-3 p-3 bg-bg-tertiary rounded-lg">
+                  <div className="w-2 h-2 rounded-full bg-success" />
+                  <span className="text-text-secondary">Gate verdict posted</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
+            <div className="bg-bg-card border border-border-primary rounded-xl p-6">
+              <div className="font-mono text-xs text-text-muted mb-4">Policy-as-Code Configuration</div>
+              <div className="space-y-3 text-sm">
+                <div className="flex items-center gap-3 p-3 bg-bg-tertiary rounded-lg">
+                  <div className="w-2 h-2 rounded-full bg-primary" />
+                  <span className="text-text-secondary">Gate threshold (0-100)</span>
+                </div>
+                <div className="flex items-center gap-3 p-3 bg-bg-tertiary rounded-lg">
+                  <div className="w-2 h-2 rounded-full bg-warning" />
+                  <span className="text-text-secondary">Mode: POINT | LOWER_BOUND</span>
+                </div>
+                <div className="flex items-center gap-3 p-3 bg-bg-tertiary rounded-lg">
+                  <div className="w-2 h-2 rounded-full bg-success" />
+                  <span className="text-text-secondary">Custom rule packs</span>
+                </div>
+                <div className="flex items-center gap-3 p-3 bg-bg-tertiary rounded-lg">
+                  <div className="w-2 h-2 rounded-full bg-info" />
+                  <span className="text-text-secondary">Per-repo overrides</span>
+                </div>
+              </div>
+            </div>
+            <div className="space-y-4">
+              <h3 className="text-xl font-semibold text-text-primary">Policy-as-Code Gates</h3>
+              <p className="text-text-secondary leading-relaxed">
+                Each repository defines its own trust gate: a threshold score (0-100) and enforcement mode.
+                <strong className="text-text-primary">POINT</strong> (advisory) reports the score without blocking merges.
+                <strong className="text-text-primary">LOWER_BOUND</strong> (blocking) prevents merge when score falls below threshold.
+                Policies are version-controlled alongside your code.
+              </p>
+              <ul className="space-y-2 text-sm text-text-secondary">
+                <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-success flex-shrink-0" /> Threshold: 0-100 per repo</li>
+                <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-success flex-shrink-0" /> Advisory or blocking mode</li>
+                <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-success flex-shrink-0" /> Version-controlled policy files</li>
+                <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-success flex-shrink-0" /> Org-wide defaults + repo overrides</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function Footer() {
   return (
     <footer className="border-t border-border-primary bg-bg-secondary/50 px-4 md:px-8 lg:px-16 py-12">
@@ -457,8 +545,9 @@ function Footer() {
           <div>
             <h4 className="font-semibold text-text-primary mb-3">Product</h4>
             <ul className="space-y-2 text-sm text-text-secondary">
-              <li><a href="#pipeline" className="hover:text-text-primary transition-colors">8-Phase Pipeline</a></li>
+              <li><a href="#pipeline" className="hover:text-text-primary transition-colors">Pipeline</a></li>
               <li><a href="#trust-score" className="hover:text-text-primary transition-colors">Trust Score</a></li>
+              <li><a href="#architecture" className="hover:text-text-primary transition-colors">Architecture</a></li>
               <li><a href="/overview" className="hover:text-text-primary transition-colors">Live Dashboard</a></li>
               <li><a href="/repositories" className="hover:text-text-primary transition-colors">Repositories</a></li>
             </ul>
@@ -508,8 +597,9 @@ export function Landing() {
       <Navbar />
       <main>
         <Hero />
-        <PipelineStrip />
+        <SecurityGuarantees />
         <TrustScoreSection />
+        <ArchitectureSection />
       </main>
       <Footer />
     </div>

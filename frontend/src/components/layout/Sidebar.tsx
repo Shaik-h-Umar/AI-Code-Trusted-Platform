@@ -27,7 +27,7 @@ export function Sidebar() {
               <Menu className="w-4 h-4 text-white" />
             </div>
             <div className="min-w-0">
-              <NavLink to="/overview" className="font-semibold text-sm text-text-primary truncate block">CodeTrust</NavLink>
+              <NavLink to="/" className="font-semibold text-sm text-text-primary truncate block">CodeTrust</NavLink>
               <span className="text-[10px] text-text-muted uppercase tracking-wider">Organization</span>
             </div>
           </div>
