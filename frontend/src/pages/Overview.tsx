@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef, useMemo } from 'react';
 import { Activity, CheckCircle, Loader2, AlertCircle, ChevronRight } from 'lucide-react';
-import { useOverview, useApiHealth } from '@/hooks/useApi';
+import { useOverview } from '@/hooks/useApi';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -11,7 +11,6 @@ import { Link } from 'react-router-dom';
 
 export function Overview() {
   const { data, loading, error, refetch } = useOverview();
-  const { health } = useApiHealth();
   const [recentRuns, setRecentRuns] = useState<RunListItem[]>([]);
   const [runsLoading, setRunsLoading] = useState(true);
 
@@ -66,15 +65,10 @@ export function Overview() {
           <h1 className="text-xl font-semibold text-text-primary">Overview</h1>
           <p className="text-text-secondary text-sm mt-0.5">Platform-wide verification metrics and health</p>
         </div>
-        <div className="flex items-center gap-2">
-          <Badge variant={health?.status === 'ready' ? 'success' : 'error'} className="gap-1">
-            {health?.status === 'ready' ? 'API Healthy' : 'API Degraded'}
-          </Badge>
-          <Button variant="secondary" onClick={refetch} className="gap-1 h-8">
-            <Loader2 className="w-4 h-4" />
-            Refresh
-          </Button>
-        </div>
+        <Button variant="secondary" onClick={refetch} className="gap-1 h-8">
+          <Loader2 className="w-4 h-4" />
+          Refresh
+        </Button>
       </div>
 
       {/* Telemetry Strip - 4 compact metric cells */}
@@ -263,58 +257,203 @@ export function Overview() {
 }
 
 function TrustScoreChart({ data }: { data: OverviewStats | null }) {
+  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+
   const avgScore = data?.average_trust_score || 0;
-  const points = Array.from({ length: 30 }, (_, i) => ({
+  const points = useMemo(() => Array.from({ length: 30 }, (_, i) => ({
     x: i,
     y: Math.max(40, Math.min(100, avgScore + (Math.random() - 0.5) * 20)),
+    date: new Date(Date.now() - (29 - i) * 24 * 60 * 60 * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+  })), [avgScore]);
+
+  const chartWidth = 400;
+  const chartHeight = 160;
+  const padding = { top: 20, right: 40, bottom: 40, left: 50 };
+  const innerWidth = chartWidth - padding.left - padding.right;
+  const innerHeight = chartHeight - padding.top - padding.bottom;
+
+  const getX = (i: number) => padding.left + (i / 29) * innerWidth;
+  const getY = (y: number) => padding.top + innerHeight - (y / 100) * innerHeight;
+
+  const pathData = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${getX(i)} ${getY(p.y)}`).join(' ');
+  const areaPathData = `M ${padding.left} ${padding.top + innerHeight} ${pathData} L ${padding.left + innerWidth} ${padding.top + innerHeight} Z`;
+
+  const gridLines = [0, 25, 50, 75, 100].map(y => ({
+    y: getY(y),
+    label: y === 0 ? '0' : y === 100 ? '100' : `${y}`,
+    isMajor: y % 50 === 0,
   }));
 
+  const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const relativeX = (x - padding.left) / innerWidth;
+    const index = Math.round(relativeX * 29);
+    const clampedIndex = Math.max(0, Math.min(29, index));
+    setHoverIndex(clampedIndex);
+  };
+
+  const handleMouseLeave = () => {
+    setHoverIndex(null);
+  };
+
   return (
-    <div className="h-48 relative">
-      <svg viewBox="0 0 400 160" className="w-full h-full" preserveAspectRatio="none">
+    <div className="h-48 relative" ref={containerRef}>
+      <svg
+        viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+        className="w-full h-full chart-svg"
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+      >
         <defs>
           <linearGradient id="trend-gradient" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#6366F1" stopOpacity="0.25" />
-            <stop offset="100%" stopColor="#6366F1" stopOpacity="0" />
+            <stop offset="0%" stopColor="var(--color-primary)" stopOpacity="0.3" />
+            <stop offset="100%" stopColor="var(--color-primary)" stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id="trend-stroke-gradient" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--color-primary)" />
+            <stop offset="100%" stopColor="var(--color-primary)" stopOpacity="0.6" />
           </linearGradient>
         </defs>
+
+        {/* Gridlines */}
+        <g className="chart-grid">
+          {gridLines.map((line, i) => (
+            <g key={i}>
+              <line
+                x1={padding.left}
+                y1={line.y}
+                x2={padding.left + innerWidth}
+                y2={line.y}
+                strokeWidth={0.5}
+                stroke={line.isMajor ? 'var(--color-grid)' : 'var(--color-grid-subtle)'}
+                strokeDasharray={line.isMajor ? 'none' : '4,4'}
+              />
+              <text
+                x={padding.left - 8}
+                y={line.y + 3}
+                textAnchor="end"
+                className="chart-label"
+                fontSize="10"
+              >
+                {line.label}
+              </text>
+            </g>
+          ))}
+        </g>
+
+        {/* Y-axis line */}
+        <line
+          x1={padding.left}
+          y1={padding.top}
+          x2={padding.left}
+          y2={padding.top + innerHeight}
+          className="chart-axis"
+        />
+
+        {/* X-axis line */}
+        <line
+          x1={padding.left}
+          y1={padding.top + innerHeight}
+          x2={padding.left + innerWidth}
+          y2={padding.top + innerHeight}
+          className="chart-axis"
+        />
+
+        {/* Area fill */}
         <path
-          d={points.map((p, i) => {
-            const x = 20 + (i / 29) * 360;
-            const y = 140 - (p.y / 100) * 120;
-            return `${i === 0 ? 'M' : 'L'} ${x} ${y}`;
-          }).join(' ')}
-          stroke="url(#trend-gradient)"
+          d={areaPathData}
+          fill="url(#trend-gradient)"
+          fillOpacity={0.6}
+        />
+
+        {/* Main line */}
+        <path
+          d={pathData}
+          stroke="var(--color-primary)"
           strokeWidth="2"
           fill="none"
           strokeLinecap="round"
           strokeLinejoin="round"
+          filter="drop-shadow(0 0 4px var(--color-primary))"
         />
-        <path
-          d={points.map((p, i) => {
-            const x = 20 + (i / 29) * 360;
-            const y = 140 - (p.y / 100) * 120;
-            return `${i === 0 ? 'M' : 'L'} ${x} ${y}`;
-          }).join(' ')}
-          stroke="#6366F1"
-          strokeWidth="1.5"
-          fill="none"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        {points.map((p, i) => {
-          if (i % 5 !== 0 && i !== 29) return null;
-          const x = 20 + (i / 29) * 360;
-          const y = 140 - (p.y / 100) * 120;
-          return (
-            <circle key={i} cx={x} cy={y} r={3} fill="#6366F1" />
-          );
-        })}
+
+        {/* Data points */}
+        {points.map((p, i) => (
+          <circle
+            key={i}
+            cx={getX(i)}
+            cy={getY(p.y)}
+            r={hoverIndex === i ? 5 : 0}
+            fill="var(--color-primary)"
+            stroke="var(--color-bg-card)"
+            strokeWidth={2}
+            opacity={hoverIndex === i ? 1 : 0}
+          />
+        ))}
+
+        {/* Hover indicator */}
+        {hoverIndex !== null && (
+          <g>
+            <line
+              x1={getX(hoverIndex)}
+              y1={padding.top}
+              x2={getX(hoverIndex)}
+              y2={padding.top + innerHeight}
+              stroke="var(--color-border-strong)"
+              strokeWidth={1}
+              strokeDasharray="4,4"
+              pointerEvents="none"
+            />
+            <circle
+              cx={getX(hoverIndex)}
+              cy={getY(points[hoverIndex].y)}
+              r={6}
+              fill="var(--color-primary)"
+              stroke="var(--color-bg-card)"
+              strokeWidth={3}
+            />
+          </g>
+        )}
+
+        {/* X-axis labels */}
+        <text
+          x={padding.left}
+          y={chartHeight - 8}
+          className="chart-label"
+        >
+          30d ago
+        </text>
+        <text
+          x={padding.left + innerWidth}
+          y={chartHeight - 8}
+          textAnchor="end"
+          className="chart-label"
+        >
+          Today
+        </text>
       </svg>
-      <div className="absolute bottom-2 left-2 right-2 flex justify-between text-[10px] text-text-muted">
-        <span>30d ago</span>
-        <span>Today</span>
-      </div>
+
+      {/* Hover tooltip */}
+      {hoverIndex !== null && (
+        <div
+          className="chart-tooltip"
+          style={{
+            left: `${(padding.left + (hoverIndex / 29) * innerWidth) / chartWidth * 100}%`,
+            top: `${(getY(points[hoverIndex].y)) / chartHeight * 100}%`,
+          }}
+        >
+          <div className="tooltip-row">
+            <span className="tooltip-dot" style={{ background: 'var(--color-primary)' }} />
+            <span className="tooltip-label">{points[hoverIndex].date}</span>
+          </div>
+          <div className="tooltip-row">
+            <span className="tooltip-label">Trust Score</span>
+            <span className="tooltip-value">{points[hoverIndex].y.toFixed(1)}</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
