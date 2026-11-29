@@ -137,7 +137,7 @@ function FindingRow({ finding, expanded, onToggle }: { finding: FindingSummary; 
     <div className="border border-border-primary rounded-lg overflow-hidden bg-bg-tertiary/50">
       <button
         onClick={onToggle}
-        className="w-full p-4 flex items-start gap-4 hover:bg-bg-tertiary transition-colors text-left"
+        className="w-full p-4 flex items-start gap-4 hover:bg-bg-tertiary transition-colors duration-[var(--duration-fast)] text-left"
       >
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap mb-2">

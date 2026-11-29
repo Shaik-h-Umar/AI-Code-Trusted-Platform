@@ -67,8 +67,8 @@ export function TopBar() {
           </Button>
         </div>
 
-        <Badge variant={isHealthy ? 'success' : 'error'} className="hidden sm:inline-flex">
-          {isHealthy ? <Wifi className="w-3 h-3 mr-1" /> : <WifiOff className="w-3 h-3 mr-1" />}
+        <Badge variant={isHealthy ? 'success' : 'error'} className="hidden sm:inline-flex gap-1">
+          {isHealthy ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
           {loading ? 'Checking' : isHealthy ? 'Connected' : 'Offline'}
         </Badge>
 

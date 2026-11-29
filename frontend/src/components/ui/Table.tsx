@@ -39,7 +39,7 @@ TableBody.displayName = 'TableBody';
 
 export const TableRow = forwardRef<HTMLTableRowElement, HTMLAttributes<HTMLTableRowElement>>(
   ({ className, children, ...props }, ref) => (
-    <tr ref={ref} className={cn('border-b border-border-primary transition-colors duration-100 hover:bg-bg-tertiary/50', className)} {...props}>
+    <tr ref={ref} className={cn('border-b border-border-primary transition-colors duration-[var(--duration-fast)] hover:bg-bg-tertiary/50', className)} {...props}>
       {children}
     </tr>
   )

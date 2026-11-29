@@ -12,7 +12,7 @@ export function Layout() {
       <Sidebar />
       <div
         className={cn(
-          'transition-all duration-300 min-h-screen',
+          'transition-all duration-[var(--duration-slow)] min-h-screen',
           sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-64'
         )}
       >

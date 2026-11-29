@@ -174,7 +174,7 @@ export function Overview() {
                 <tr><td colSpan={8} className="px-4 py-8 text-center text-text-muted">No recent runs</td></tr>
               ) : (
                 recentRuns.map(run => (
-                  <tr key={run.id} className="border-b border-border-primary hover:bg-bg-tertiary/50 transition-colors">
+                  <tr key={run.id} className="border-b border-border-primary hover:bg-bg-tertiary/50 transition-colors duration-[var(--duration-fast)]">
                     <td className="px-4 py-3 font-mono text-text-secondary">{run.repository}</td>
                     <td className="px-4 py-3">
                       <a href="#" className="font-medium text-text-primary hover:text-accent-primary">#{run.pr_number}</a>
@@ -218,8 +218,8 @@ function TrustScoreChart({ data }: { data: OverviewStats | null }) {
       <svg viewBox="0 0 400 200" className="w-full h-full" preserveAspectRatio="none">
         <defs>
           <linearGradient id="gradient" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#06b6d4" stopOpacity="0.3" />
-            <stop offset="100%" stopColor="#06b6d4" stopOpacity="0" />
+            <stop offset="0%" stopColor="#059669" stopOpacity="0.3" />
+            <stop offset="100%" stopColor="#059669" stopOpacity="0" />
           </linearGradient>
         </defs>
         <rect x="40" y="20" width="340" height="160" fill="url(#gradient)" />
@@ -229,7 +229,7 @@ function TrustScoreChart({ data }: { data: OverviewStats | null }) {
             const y = 180 - (p.y / 100) * 160;
             return `${i === 0 ? 'M' : 'L'} ${x} ${y}`;
           }).join(' ')}
-          stroke="#06b6d4"
+          stroke="#059669"
           strokeWidth="2"
           fill="none"
           strokeLinecap="round"
@@ -239,7 +239,7 @@ function TrustScoreChart({ data }: { data: OverviewStats | null }) {
           const x = 40 + (i / 29) * 340;
           const y = 180 - (p.y / 100) * 160;
           return (
-            <circle key={i} cx={x} cy={y} r={3} fill="#06b6d4" />
+            <circle key={i} cx={x} cy={y} r={3} fill="#059669" />
           );
         })}
       </svg>

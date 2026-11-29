@@ -250,7 +250,7 @@ function MetadataRow({ label, value, copyable }: { label: string; value: string;
         {copyable && (
           <button
             onClick={() => navigator.clipboard.writeText(value)}
-            className="p-1 text-text-muted hover:text-text-primary transition-colors"
+            className="p-1 text-text-muted hover:text-text-primary transition-colors duration-[var(--duration-fast)]"
             title="Copy"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

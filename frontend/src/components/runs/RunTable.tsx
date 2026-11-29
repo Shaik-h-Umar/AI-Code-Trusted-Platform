@@ -104,7 +104,7 @@ export function RunTable({
             <TableHead className="w-8">#</TableHead>
             <TableHead className="min-w-[200px]">Repository</TableHead>
             <TableHead className="w-32">PR / Branch</TableHead>
-            <TableHead className="w-40">Commit</TableHead>
+            <TableHead className="w-36">Commit</TableHead>
             <TableHead className="w-36">Status</TableHead>
             <TableHead className="w-36">Trust Score</TableHead>
             <TableHead className="w-40">Phase</TableHead>
@@ -133,7 +133,7 @@ export function RunTable({
                   {(page - 1) * pageSize + index + 1}
                 </TableCell>
                 <TableCell>
-                  <Link to={`/runs/${run.id}`} className="font-medium text-text-primary hover:text-accent-primary transition-colors">
+                  <Link to={`/runs/${run.id}`} className="font-medium text-text-primary hover:text-accent-primary transition-colors duration-[var(--duration-fast)]">
                     {run.repository}
                   </Link>
                 </TableCell>
@@ -141,7 +141,7 @@ export function RunTable({
                   <div className="flex flex-col gap-0.5">
                     <Link
                       to={`/runs/${run.id}`}
-                      className="font-mono text-sm text-text-primary hover:text-accent-primary"
+                      className="font-mono text-sm text-text-primary hover:text-accent-primary transition-colors duration-[var(--duration-fast)]"
                     >
                       #{run.pr_number}
                     </Link>

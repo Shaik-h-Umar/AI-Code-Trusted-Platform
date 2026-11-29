@@ -8,13 +8,13 @@ interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
 export const Badge = forwardRef<HTMLSpanElement, BadgeProps>(
   ({ className, variant = 'default', children, ...props }, ref) => {
     const variantClasses = {
-      default: 'bg-border-secondary text-text-secondary',
-      success: 'bg-success/20 text-success',
-      warning: 'bg-warning/20 text-warning',
-      error: 'bg-error/20 text-error',
-      critical: 'bg-critical/20 text-critical',
-      info: 'bg-accent-primary/20 text-accent-primary',
-      neutral: 'bg-border-secondary text-text-secondary',
+      default: 'bg-border-secondary text-text-secondary border border-border-secondary',
+      success: 'bg-success/15 text-success border border-success/20',
+      warning: 'bg-warning/15 text-warning border border-warning/20',
+      error: 'bg-error/15 text-error border border-error/20',
+      critical: 'bg-critical/15 text-critical border border-critical/20',
+      info: 'bg-info/15 text-info border border-info/20',
+      neutral: 'bg-border-secondary text-text-secondary border border-border-secondary',
     };
 
     return (

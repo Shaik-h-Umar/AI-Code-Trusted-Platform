@@ -66,17 +66,17 @@ export function PhaseStepper({ phases }: PhaseStepperProps) {
               )}
               <div
                 className={cn(
-                  'relative z-10 flex flex-col items-center gap-2 p-3 rounded-lg transition-all duration-300',
+                  'relative z-10 flex flex-col items-center gap-2 p-3 rounded-lg transition-all duration-[var(--duration-normal)]',
                   state === 'active' && 'bg-accent-primary/10 ring-2 ring-accent-primary',
                   state === 'completed' && 'bg-success/10',
                   state === 'failed' && 'bg-error/10'
                 )}
               >
                 <div className={cn(
-                  'w-10 h-10 rounded-lg flex items-center justify-center transition-all duration-300',
-                  state === 'completed' && 'bg-success text-bg-primary',
-                  state === 'active' && 'bg-accent-primary text-bg-primary animate-pulse',
-                  state === 'failed' && 'bg-error text-bg-primary',
+                  'w-10 h-10 rounded-lg flex items-center justify-center transition-all duration-[var(--duration-normal)]',
+                  state === 'completed' && 'bg-success text-white',
+                  state === 'active' && 'bg-accent-primary text-white animate-pulse',
+                  state === 'failed' && 'bg-error text-white',
                   state === 'pending' && 'bg-bg-tertiary text-text-muted'
                 )}>
                   {state === 'completed' && <Check className="w-5 h-5" />}
