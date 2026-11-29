@@ -1,10 +1,9 @@
 import { Link } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { formatRelativeTime, formatDuration, truncateSha, getStatusBadgeClass } from '@/utils/format';
 import { Badge } from '@/components/ui/Badge';
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
+import { Table } from '@/components/ui/Table';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { cn } from '@/utils/cn';
 import type { RunListItem } from '@/types/api';
@@ -16,32 +15,8 @@ interface RunTableProps {
   pageSize: number;
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
-  onSearchChange: (search: string) => void;
-  onStatusChange: (status: string) => void;
-  onRepositoryChange: (repository: string) => void;
-  searchValue: string;
-  statusValue: string;
-  repositoryValue: string;
   loading?: boolean;
 }
-
-const statusOptions = [
-  { value: '', label: 'All Status' },
-  { value: 'QUEUED', label: 'Queued' },
-  { value: 'CLONING', label: 'Cloning' },
-  { value: 'TRIAGING', label: 'Triaging' },
-  { value: 'STATIC_SCANNING', label: 'Static Scanning' },
-  { value: 'GENERATING_TESTS', label: 'Generating Tests' },
-  { value: 'MUTATION_TESTING', label: 'Mutation Testing' },
-  { value: 'SANDBOX_EXECUTING', label: 'Sandbox Executing' },
-  { value: 'SCORING', label: 'Scoring' },
-  { value: 'REPORTING', label: 'Reporting' },
-  { value: 'COMPLETED', label: 'Completed' },
-  { value: 'PARTIAL_COMPLETED', label: 'Partial' },
-  { value: 'FAILED', label: 'Failed' },
-  { value: 'TIMED_OUT', label: 'Timed Out' },
-  { value: 'CANCELLED', label: 'Cancelled' },
-];
 
 export function RunTable({
   runs,
@@ -50,156 +25,103 @@ export function RunTable({
   pageSize,
   onPageChange,
   onPageSizeChange,
-  onSearchChange,
-  onStatusChange,
-  onRepositoryChange,
-  searchValue,
-  statusValue,
-  repositoryValue,
   loading,
 }: RunTableProps) {
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
-        <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
-          <Input
-            placeholder="Search PR, branch, commit..."
-            className="w-full sm:w-64"
-            aria-label="Search runs"
-            value={searchValue}
-            onChange={e => onSearchChange(e.target.value)}
-          />
-          <Select
-            options={statusOptions}
-            placeholder="Filter by status"
-            className="w-full sm:w-40"
-            aria-label="Filter by status"
-            value={statusValue}
-            onChange={e => onStatusChange(e.target.value)}
-          />
-          {repositoryValue && (
-            <div className="flex items-center gap-2 px-3 py-2 bg-accent-primary/10 border border-accent-primary/20 rounded-lg">
-              <span className="text-xs text-accent-primary font-medium">Repo:</span>
-              <span className="text-xs text-text-secondary font-mono">{repositoryValue}</span>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="p-0 h-6 w-6"
-                onClick={() => onRepositoryChange('')}
-                aria-label="Clear repository filter"
-              >
-                <X className="w-3 h-3" />
-              </Button>
-            </div>
-          )}
-        </div>
-        <div className="text-sm text-text-secondary">
-          Showing {runs.length} of {total} runs
-        </div>
+    <div className="space-y-3">
+      <div className="overflow-x-auto">
+        <Table>
+          <thead>
+            <tr className="border-b border-border-primary">
+              <th className="px-3 py-2 text-left font-medium text-text-secondary text-xs uppercase tracking-wider w-8">#</th>
+              <th className="px-3 py-2 text-left font-medium text-text-secondary text-xs uppercase tracking-wider min-w-[300px]">Pull Request</th>
+              <th className="px-3 py-2 text-left font-medium text-text-secondary text-xs uppercase tracking-wider w-40">Repository</th>
+              <th className="px-3 py-2 text-left font-medium text-text-secondary text-xs uppercase tracking-wider w-36">Commit</th>
+              <th className="px-3 py-2 text-left font-medium text-text-secondary text-xs uppercase tracking-wider w-36">Status</th>
+              <th className="px-3 py-2 text-left font-medium text-text-secondary text-xs uppercase tracking-wider w-40">Trust Score</th>
+              <th className="px-3 py-2 text-left font-medium text-text-secondary text-xs uppercase tracking-wider w-48">Phase</th>
+              <th className="px-3 py-2 text-left font-medium text-text-secondary text-xs uppercase tracking-wider w-40">Started</th>
+              <th className="px-3 py-2 text-left font-medium text-text-secondary text-xs uppercase tracking-wider w-36">Duration</th>
+              <th className="px-3 py-2 text-left font-medium text-text-secondary text-xs uppercase tracking-wider w-12"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              <tr>
+                <td colSpan={10} className="px-3 py-8 text-center text-text-muted">Loading runs...</td>
+              </tr>
+            ) : runs.length === 0 ? (
+              <tr>
+                <td colSpan={10} className="px-3 py-8 text-center text-text-muted">No runs found</td>
+              </tr>
+            ) : (
+              runs.map((run, index) => (
+                <tr key={run.id} className="border-b border-border-primary hover:bg-bg-tertiary transition-colors">
+                  <td className="px-3 py-2 font-mono text-text-muted text-xs">{(page - 1) * pageSize + index + 1}</td>
+                  <td className="px-3 py-2">
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                      <Link to={`/runs/${run.id}`} className="font-medium text-text-primary hover:text-primary truncate">
+                        #{run.pr_number}
+                      </Link>
+                      <span className="text-xs text-text-muted font-mono truncate">{run.branch}</span>
+                    </div>
+                  </td>
+                  <td className="px-3 py-2 font-mono text-text-secondary text-xs">{run.repository}</td>
+                  <td className="px-3 py-2">
+                    <code className="font-mono text-xs text-text-secondary">{truncateSha(run.commit_sha)}</code>
+                  </td>
+                  <td className="px-3 py-2">
+                    <Badge variant={getStatusBadgeClass(run.status)} className="text-xs">
+                      {run.status.replace(/_/g, ' ')}
+                    </Badge>
+                  </td>
+                  <td className="px-3 py-2">
+                    {run.trust_score !== null ? (
+                      <div className="flex items-center gap-2">
+                        <span className={cn(
+                          'font-mono font-semibold text-xs tabular-nums',
+                          run.trust_score >= 80 ? 'text-success' : run.trust_score >= 60 ? 'text-warning' : 'text-error'
+                        )}>
+                          {run.trust_score}
+                        </span>
+                        {run.confidence_interval && (
+                          <span className="text-[10px] text-text-muted font-mono">±{run.confidence_interval.margin}</span>
+                        )}
+                        <div className="progress-bar flex-1 max-w-[80px]">
+                          <div className="progress-fill"
+                            style={{
+                              width: `${run.trust_score}%`,
+                              background: run.trust_score >= 80 ? 'var(--color-success)' : run.trust_score >= 60 ? 'var(--color-warning)' : 'var(--color-error)'
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <span className="text-text-muted text-xs">—</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-2">
+                    <Badge variant="info" className="text-xs">
+                      {run.current_phase?.replace(/_/g, ' ') || '—'}
+                    </Badge>
+                  </td>
+                  <td className="px-3 py-2 text-text-secondary font-mono text-xs">{formatRelativeTime(run.queued_at)}</td>
+                  <td className="px-3 py-2 text-text-secondary font-mono text-xs">
+                    {run.finished_at && run.started_at
+                      ? formatDuration(new Date(run.finished_at).getTime() - new Date(run.started_at).getTime())
+                      : '—'}
+                  </td>
+                  <td className="px-3 py-2">
+                    <Link to={`/runs/${run.id}`} className="text-primary hover:underline text-xs">View</Link>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </Table>
       </div>
 
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="w-8">#</TableHead>
-            <TableHead className="min-w-[200px]">Repository</TableHead>
-            <TableHead className="w-32">PR / Branch</TableHead>
-            <TableHead className="w-36">Commit</TableHead>
-            <TableHead className="w-36">Status</TableHead>
-            <TableHead className="w-36">Trust Score</TableHead>
-            <TableHead className="w-40">Phase</TableHead>
-            <TableHead className="w-40">Started</TableHead>
-            <TableHead className="w-40">Duration</TableHead>
-            <TableHead className="w-12"></TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {loading ? (
-            <TableRow>
-              <TableCell colSpan={10} className="text-center py-8 text-text-muted">
-                Loading runs...
-              </TableCell>
-            </TableRow>
-          ) : runs.length === 0 ? (
-            <TableRow>
-              <TableCell colSpan={10} className="text-center py-8 text-text-muted">
-                No runs found
-              </TableCell>
-            </TableRow>
-          ) : (
-            runs.map((run, index) => (
-              <TableRow key={run.id}>
-                <TableCell className="text-text-muted font-mono">
-                  {(page - 1) * pageSize + index + 1}
-                </TableCell>
-                <TableCell>
-                  <Link to={`/runs/${run.id}`} className="font-medium text-text-primary hover:text-accent-primary transition-colors duration-[var(--duration-fast)]">
-                    {run.repository}
-                  </Link>
-                </TableCell>
-                <TableCell>
-                  <div className="flex flex-col gap-0.5">
-                    <Link
-                      to={`/runs/${run.id}`}
-                      className="font-mono text-sm text-text-primary hover:text-accent-primary transition-colors duration-[var(--duration-fast)]"
-                    >
-                      #{run.pr_number}
-                    </Link>
-                    <span className="text-xs text-text-muted font-mono">{run.branch}</span>
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <code className="font-mono text-xs text-text-secondary">{truncateSha(run.commit_sha)}</code>
-                </TableCell>
-                <TableCell>
-                  <Badge variant={getStatusBadgeClass(run.status)}>
-                    {run.status.replace(/_/g, ' ')}
-                  </Badge>
-                </TableCell>
-                <TableCell>
-                  {run.trust_score !== null ? (
-                    <div className="flex items-center gap-2">
-                      <span className={cn(
-                        'font-mono font-semibold',
-                        run.trust_score >= 80 ? 'text-success' : run.trust_score >= 60 ? 'text-warning' : 'text-error'
-                      )}>
-                        {run.trust_score}
-                      </span>
-                      {run.confidence_interval && (
-                        <span className="text-xs text-text-muted font-mono">
-                          ±{run.confidence_interval.margin}
-                        </span>
-                      )}
-                    </div>
-                  ) : (
-                    <span className="text-text-muted">—</span>
-                  )}
-                </TableCell>
-                <TableCell>
-                  <Badge variant="info" className="text-xs">
-                    {run.current_phase?.replace(/_/g, ' ') || '—'}
-                  </Badge>
-                </TableCell>
-                <TableCell className="text-text-secondary font-mono text-xs">
-                  {formatRelativeTime(run.queued_at)}
-                </TableCell>
-                <TableCell className="text-text-secondary font-mono text-xs">
-                  {run.finished_at && run.started_at
-                    ? formatDuration(new Date(run.finished_at).getTime() - new Date(run.started_at).getTime())
-                    : '—'}
-                </TableCell>
-                <TableCell>
-                  <Link to={`/runs/${run.id}`} className="text-accent-primary hover:underline text-sm">
-                    View
-                  </Link>
-                </TableCell>
-              </TableRow>
-            ))
-          )}
-        </TableBody>
-      </Table>
-
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between pt-2 border-t border-border-primary">
         <div className="flex items-center gap-2">
           <span className="text-sm text-text-secondary">Rows per page:</span>
           <Select
@@ -211,16 +133,17 @@ export function RunTable({
             ]}
             defaultValue={pageSize.toString()}
             onChange={e => onPageSizeChange(parseInt(e.target.value))}
-            className="w-24"
+            className="w-24 h-8"
           />
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <Button
             variant="ghost"
             size="sm"
             onClick={() => onPageChange(page - 1)}
             disabled={page === 1}
+            className="h-8 w-8 p-0"
           >
             <ChevronLeft className="w-4 h-4" />
           </Button>
@@ -232,6 +155,7 @@ export function RunTable({
             size="sm"
             onClick={() => onPageChange(page + 1)}
             disabled={page >= Math.ceil(total / pageSize)}
+            className="h-8 w-8 p-0"
           >
             <ChevronRight className="w-4 h-4" />
           </Button>

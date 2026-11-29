@@ -3,12 +3,12 @@ import { useRun, useRerun } from '@/hooks/useApi';
 import { PhaseStepper } from '@/components/runs/PhaseStepper';
 import { TrustScoreCard } from '@/components/runs/TrustScoreCard';
 import { FindingsPanel } from '@/components/findings/FindingsPanel';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
+import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { formatRelativeTime, formatDuration, formatCost, getStatusBadgeClass, truncateSha } from '@/utils/format';
 import { cn } from '@/utils/cn';
-import { ArrowLeft, AlertTriangle, XCircle, Loader2, Info } from 'lucide-react';
+import { ArrowLeft, AlertTriangle, XCircle, Loader2, Info, GitBranch, Zap, Shield, FileCode } from 'lucide-react';
 
 export function RunDetail() {
   const { runId } = useParams<{ runId: string }>();
@@ -29,14 +29,14 @@ export function RunDetail() {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <Loader2 className="w-8 h-8 animate-spin text-accent-primary" />
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
       </div>
     );
   }
 
   if (error || !run) {
     return (
-      <div className="card text-center">
+      <div className="card p-6 text-center">
         <XCircle className="w-12 h-12 text-error mx-auto mb-4" />
         <h3 className="text-lg font-semibold text-text-primary mb-2">Run not found</h3>
         <p className="text-text-secondary mb-4">{error?.message || 'Unknown error'}</p>
@@ -49,33 +49,36 @@ export function RunDetail() {
   const canRerun = isTerminal;
 
   return (
-    <div className="space-y-6 animate-in">
-      <div className="flex items-center gap-4">
-        <Button variant="ghost" size="sm" onClick={() => navigate('/runs')}>
-          <ArrowLeft className="w-4 h-4 mr-1" />
-          Back
-        </Button>
-        <div className="flex-1">
-          <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="text-2xl font-bold text-text-primary">Run Details</h1>
-            <Badge variant={getStatusBadgeClass(run.status)}>
-              {run.status.replace(/_/g, ' ')}
-            </Badge>
-            {run.conclusion && (
-              <Badge variant={run.conclusion === 'SUCCESS' ? 'success' : 'error'}>
-                Gate: {run.conclusion}
-              </Badge>
-            )}
-            {run.trigger_type && (
-              <Badge variant="info" className="text-xs">
-                {run.trigger_type.replace(/_/g, ' ')}
-              </Badge>
-            )}
+    <div className="space-y-4 animate-in">
+      {/* Header Strip */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Button variant="ghost" size="sm" onClick={() => navigate('/runs')} className="h-8">
+            <ArrowLeft className="w-4 h-4 mr-1" />
+            Back
+          </Button>
+          <div>
+            <h1 className="text-xl font-semibold text-text-primary">Run Details</h1>
+            <p className="text-text-secondary text-sm mt-0.5">
+              {run.repository} · PR #{run.pr_number} · {run.branch}
+            </p>
           </div>
-          <p className="text-text-secondary mt-1">{run.repository} · PR #{run.pr_number} · {run.branch}</p>
         </div>
-        <div className="flex items-center gap-2">
-          <Button variant="secondary" onClick={() => navigator.clipboard.writeText(run.id)}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={getStatusBadgeClass(run.status)} className="text-xs">
+            {run.status.replace(/_/g, ' ')}
+          </Badge>
+          {run.conclusion && (
+            <Badge variant={run.conclusion === 'SUCCESS' ? 'success' : 'error'} className="text-xs">
+              Gate: {run.conclusion}
+            </Badge>
+          )}
+          {run.trigger_type && (
+            <Badge variant="info" className="text-xs">
+              {run.trigger_type.replace(/_/g, ' ')}
+            </Badge>
+          )}
+          <Button variant="secondary" size="sm" onClick={() => navigator.clipboard.writeText(run.id)} className="h-8">
             Copy Run ID
           </Button>
           {canRerun && (
@@ -84,6 +87,7 @@ export function RunDetail() {
               onClick={handleRerun}
               disabled={rerunLoading}
               loading={rerunLoading}
+              className="h-8"
             >
               <Loader2 className="w-4 h-4" />
               Re-run Verification
@@ -92,97 +96,146 @@ export function RunDetail() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
+      {/* PR Metadata Strip */}
+      <div className="card p-3">
+        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3 text-sm">
+          <div className="flex items-center gap-2">
+            <GitBranch className="w-4 h-4 text-text-muted" />
+            <div>
+              <span className="text-text-muted text-xs">Repository</span>
+              <div className="font-medium text-text-primary truncate">{run.repository}</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Zap className="w-4 h-4 text-text-muted" />
+            <div>
+              <span className="text-text-muted text-xs">PR</span>
+              <div className="font-medium text-text-primary">#{run.pr_number}</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <GitBranch className="w-4 h-4 text-text-muted" />
+            <div>
+              <span className="text-text-muted text-xs">Branch</span>
+              <div className="font-mono text-xs text-text-primary">{run.branch}</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <FileCode className="w-4 h-4 text-text-muted" />
+            <div>
+              <span className="text-text-muted text-xs">Head SHA</span>
+              <div className="font-mono text-xs text-text-primary truncate max-w-[160px]">{truncateSha(run.commit_sha, 40)}</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Shield className="w-4 h-4 text-text-muted" />
+            <div>
+              <span className="text-text-muted text-xs">Base SHA</span>
+              <div className="font-mono text-xs text-text-primary truncate max-w-[160px]">{truncateSha(run.base_sha, 40)}</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className={cn('w-2 h-2 rounded-full', run.conclusion === 'SUCCESS' ? 'bg-success' : run.conclusion === 'FAILURE' ? 'bg-error' : 'bg-text-muted')} />
+            <div>
+              <span className="text-text-muted text-xs">Gate Verdict</span>
+              <div className={cn('font-medium', run.conclusion === 'SUCCESS' ? 'text-success' : run.conclusion === 'FAILURE' ? 'text-error' : 'text-text-secondary')}>
+                {run.conclusion || 'Pending'}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-[65%_35%] gap-4">
+        {/* Left Column - Pipeline + Trust Score + Findings */}
+        <div className="space-y-4">
+          {/* Horizontal Pipeline Bar */}
           <Card>
-            <CardHeader>
-              <CardTitle>Pipeline Phases</CardTitle>
-            </CardHeader>
-            <CardContent>
+            <div className="p-3 border-b border-border-primary">
+              <h3 className="font-semibold text-text-primary">Pipeline Phases</h3>
+            </div>
+            <div className="p-3">
               <PhaseStepper phases={run.phase_statuses} />
-            </CardContent>
+            </div>
           </Card>
 
+          {/* Trust Score + Dimension Breakdown */}
           <Card>
-            <CardHeader>
-              <CardTitle>Trust Score Breakdown</CardTitle>
-            </CardHeader>
-            <CardContent>
+            <div className="p-3 border-b border-border-primary">
+              <h3 className="font-semibold text-text-primary">Trust Score Breakdown</h3>
+            </div>
+            <div className="p-3">
               <TrustScoreCard
                 trustScore={run.trust_score}
                 confidenceInterval={run.confidence_interval}
                 dimensions={run.dimension_scores}
               />
-            </CardContent>
+            </div>
           </Card>
 
+          {/* Findings Panel */}
           <Card>
-            <CardHeader>
-              <CardTitle>Triaged Security Findings</CardTitle>
-            </CardHeader>
-            <CardContent>
+            <div className="p-3 border-b border-border-primary">
+              <h3 className="font-semibold text-text-primary">Triaged Security Findings</h3>
+            </div>
+            <div className="p-3">
               <FindingsPanel findings={run.findings} />
-            </CardContent>
+            </div>
           </Card>
 
+          {/* LLM Usage Breakdown */}
           {run.llm_breakdown.length > 0 && (
             <Card>
-              <CardHeader>
-                <CardTitle>LLM Usage Breakdown</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-border-primary">
-                        <th className="px-4 py-3 text-left font-medium text-text-secondary">Purpose</th>
-                        <th className="px-4 py-3 text-left font-medium text-text-secondary">Provider / Model</th>
-                        <th className="px-4 py-3 text-right font-medium text-text-secondary">Calls</th>
-                        <th className="px-4 py-3 text-right font-medium text-text-secondary">Tokens (In/Out)</th>
-                        <th className="px-4 py-3 text-right font-medium text-text-secondary">Cost</th>
-                        <th className="px-4 py-3 text-right font-medium text-text-secondary">Avg Latency</th>
+              <div className="p-3 border-b border-border-primary">
+                <h3 className="font-semibold text-text-primary">LLM Usage Breakdown</h3>
+              </div>
+              <div className="p-3 overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border-primary">
+                      <th className="px-2 py-1.5 text-left font-medium text-text-secondary text-xs uppercase tracking-wider">Purpose</th>
+                      <th className="px-2 py-1.5 text-left font-medium text-text-secondary text-xs uppercase tracking-wider">Provider / Model</th>
+                      <th className="px-2 py-1.5 text-right font-medium text-text-secondary text-xs uppercase tracking-wider">Calls</th>
+                      <th className="px-2 py-1.5 text-right font-medium text-text-secondary text-xs uppercase tracking-wider">Tokens (In/Out)</th>
+                      <th className="px-2 py-1.5 text-right font-medium text-text-secondary text-xs uppercase tracking-wider">Cost</th>
+                      <th className="px-2 py-1.5 text-right font-medium text-text-secondary text-xs uppercase tracking-wider">Avg Latency</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {run.llm_breakdown.map((item, i) => (
+                      <tr key={i} className="border-b border-border-primary hover:bg-bg-tertiary">
+                        <td className="px-2 py-1.5">{item.purpose}</td>
+                        <td className="px-2 py-1.5 font-mono text-text-secondary text-xs">{item.provider} / {item.model}</td>
+                        <td className="px-2 py-1.5 text-right font-mono text-xs">{item.calls}</td>
+                        <td className="px-2 py-1.5 text-right font-mono text-text-secondary text-xs">{item.input_tokens.toLocaleString()} / {item.output_tokens.toLocaleString()}</td>
+                        <td className="px-2 py-1.5 text-right font-mono font-medium text-xs">{formatCost(item.cost_usd)}</td>
+                        <td className="px-2 py-1.5 text-right font-mono text-text-secondary text-xs">{item.avg_latency_ms ? `${item.avg_latency_ms}ms` : '—'}</td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {run.llm_breakdown.map((item, i) => (
-                        <tr key={i} className="border-b border-border-primary">
-                          <td className="px-4 py-3">{item.purpose}</td>
-                          <td className="px-4 py-3 font-mono text-text-secondary">{item.provider} / {item.model}</td>
-                          <td className="px-4 py-3 text-right font-mono">{item.calls}</td>
-                          <td className="px-4 py-3 text-right font-mono text-text-secondary">{item.input_tokens.toLocaleString()} / {item.output_tokens.toLocaleString()}</td>
-                          <td className="px-4 py-3 text-right font-mono font-medium">{formatCost(item.cost_usd)}</td>
-                          <td className="px-4 py-3 text-right font-mono text-text-secondary">{item.avg_latency_ms ? `${item.avg_latency_ms}ms` : '—'}</td>
-                        </tr>
-                      ))}
-                      <tr className="bg-bg-tertiary/50 font-medium">
-                        <td className="px-4 py-3">Total</td>
-                        <td className="px-4 py-3"></td>
-                        <td className="px-4 py-3 text-right font-mono">{run.total_llm_calls}</td>
-                        <td className="px-4 py-3 text-right"></td>
-                        <td className="px-4 py-3 text-right font-mono font-medium">{formatCost(run.total_llm_cost_usd)}</td>
-                        <td className="px-4 py-3 text-right"></td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </CardContent>
+                    ))}
+                    <tr className="bg-bg-tertiary/50 font-medium">
+                      <td className="px-2 py-1.5">Total</td>
+                      <td className="px-2 py-1.5"></td>
+                      <td className="px-2 py-1.5 text-right font-mono text-xs">{run.total_llm_calls}</td>
+                      <td className="px-2 py-1.5 text-right"></td>
+                      <td className="px-2 py-1.5 text-right font-mono font-medium text-xs">{formatCost(run.total_llm_cost_usd)}</td>
+                      <td className="px-2 py-1.5 text-right"></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </Card>
           )}
         </div>
 
-        <div className="space-y-6">
+        {/* Right Column - Metadata + Finding Summary + Error Details */}
+        <div className="space-y-4">
           <Card>
-            <CardHeader>
-              <CardTitle>Run Metadata</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
+            <div className="p-3 border-b border-border-primary">
+              <h3 className="font-semibold text-text-primary">Run Metadata</h3>
+            </div>
+            <div className="p-3 space-y-2">
               <MetadataRow label="Run ID" value={run.id} copyable />
-              <MetadataRow label="Repository" value={run.repository} />
-              <MetadataRow label="PR" value={`#${run.pr_number} - ${run.pr_title}`} />
-              <MetadataRow label="Branch" value={run.branch} />
-              <MetadataRow label="Commit" value={truncateSha(run.commit_sha, 40)} copyable />
-              <MetadataRow label="Base SHA" value={truncateSha(run.base_sha, 40)} copyable />
-              <MetadataRow label="Trigger" value={run.trigger_type.replace(/_/g, ' ')} />
               <MetadataRow label="Attempt" value={`${run.attempt} / ${run.max_attempts}`} />
               <MetadataRow label="Engine Version" value={run.engine_version} />
               <MetadataRow label="Rubric Version" value={run.rubric_version} />
@@ -200,30 +253,30 @@ export function RunDetail() {
               {run.gate_value !== null && (
                 <MetadataRow label="Gate Value" value={run.gate_value.toString()} />
               )}
-            </CardContent>
+            </div>
           </Card>
 
           {run.error_detail && (
             <Card className="border-error/30">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-error">
-                  <AlertTriangle className="w-5 h-5" />
+              <div className="p-3 border-b border-border-primary">
+                <h3 className="font-semibold text-error flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4" />
                   Error Details
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <pre className="bg-bg-tertiary border border-border-secondary rounded-lg p-3 text-sm text-text-secondary overflow-x-auto">
+                </h3>
+              </div>
+              <div className="p-3">
+                <pre className="bg-bg-tertiary border border-border-primary rounded-md p-3 text-xs text-text-secondary overflow-x-auto max-h-48">
                   {run.error_detail}
                 </pre>
-              </CardContent>
+              </div>
             </Card>
           )}
 
           <Card>
-            <CardHeader>
-              <CardTitle>Finding Summary</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
+            <div className="p-3 border-b border-border-primary">
+              <h3 className="font-semibold text-text-primary">Finding Summary</h3>
+            </div>
+            <div className="p-3 space-y-2">
               <FindingStat label="Verified" value={run.verified_count} color="text-error" icon={AlertTriangle} />
               <FindingStat label="High" value={run.high_count} color="text-error" icon={AlertTriangle} />
               <FindingStat label="Medium" value={run.medium_count} color="text-warning" icon={AlertTriangle} />
@@ -231,7 +284,7 @@ export function RunDetail() {
               <div className="pt-2 border-t border-border-primary">
                 <FindingStat label="Total Findings" value={run.findings.length} color="text-text-primary" icon={Info} />
               </div>
-            </CardContent>
+            </div>
           </Card>
         </div>
       </div>
@@ -241,10 +294,10 @@ export function RunDetail() {
 
 function MetadataRow({ label, value, copyable }: { label: string; value: string; copyable?: boolean }) {
   return (
-    <div className="flex items-center justify-between py-2 border-b border-border-primary/50 last:border-0">
-      <span className="text-sm text-text-secondary">{label}</span>
+    <div className="flex items-center justify-between py-1.5 border-b border-border-primary/30 last:border-0">
+      <span className="text-xs text-text-secondary">{label}</span>
       <div className="flex items-center gap-2">
-        <code className="font-mono text-sm text-text-primary bg-bg-tertiary px-2 py-1 rounded break-all max-w-[200px]">
+        <code className="font-mono text-xs text-text-primary bg-bg-tertiary px-2 py-0.5 rounded-md break-all max-w-[180px]">
           {value}
         </code>
         {copyable && (
@@ -253,7 +306,7 @@ function MetadataRow({ label, value, copyable }: { label: string; value: string;
             className="p-1 text-text-muted hover:text-text-primary transition-colors duration-[var(--duration-fast)]"
             title="Copy"
           >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
             </svg>
           </button>
@@ -265,10 +318,10 @@ function MetadataRow({ label, value, copyable }: { label: string; value: string;
 
 function FindingStat({ label, value, color, icon: Icon }: { label: string; value: number; color: string; icon: React.ComponentType<{ className?: string }> }) {
   return (
-    <div className="flex items-center gap-3">
-      <div className={cn('p-2 rounded-lg', `${color}/10`)}><Icon className={cn('w-4 h-4', color)} /></div>
+    <div className="flex items-center gap-2">
+      <div className={cn('p-1.5 rounded-md', `${color}/10`)}><Icon className={cn('w-3.5 h-3.5', color)} /></div>
       <div>
-        <p className="text-xs text-text-secondary">{label}</p>
+        <p className="text-[10px] text-text-secondary uppercase tracking-wider">{label}</p>
         <p className={cn('font-semibold text-sm', color)}>{value}</p>
       </div>
     </div>

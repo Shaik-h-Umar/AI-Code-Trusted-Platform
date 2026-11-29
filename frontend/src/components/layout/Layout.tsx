@@ -12,12 +12,12 @@ export function Layout() {
       <Sidebar />
       <div
         className={cn(
-          'transition-all duration-[var(--duration-slow)] min-h-screen',
-          sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-64'
+          'transition-all duration-[var(--duration-normal)] min-h-screen',
+          sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-[220px]'
         )}
       >
         <TopBar />
-        <main className="p-4 lg:p-6">
+        <main className="p-3 lg:p-4">
           <Outlet />
         </main>
       </div>

@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, GitPullRequest, Database, ChevronLeft, ChevronRight } from 'lucide-react';
+import { LayoutDashboard, GitPullRequest, Database, ChevronLeft, ChevronRight, Building2, Menu } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '@/utils/cn';
 import { Button } from '@/components/ui/Button';
@@ -16,21 +16,21 @@ export function Sidebar() {
   return (
     <aside
       className={cn(
-        'fixed left-0 top-0 z-40 h-screen bg-bg-secondary border-r border-border-primary transition-all duration-[var(--duration-slow)] flex flex-col',
-        collapsed ? 'w-16' : 'w-64'
+        'fixed left-0 top-0 z-40 h-screen bg-bg-secondary border-r border-border-primary transition-all duration-[var(--duration-normal)] flex flex-col',
+        collapsed ? 'w-16' : 'w-[220px]'
       )}
     >
-      <div className="flex h-16 items-center justify-between px-4 border-b border-border-primary">
+      <div className="flex h-12 items-center justify-between px-3 border-b border-border-primary">
         {!collapsed && (
-          <NavLink to="/" className="flex items-center gap-2 font-bold text-lg text-text-primary">
-            <svg className="w-6 h-6 text-accent-primary" viewBox="0 0 32 32" fill="none">
-              <rect width="32" height="32" rx="6" fill="currentColor" className="text-bg-primary" />
-              <path d="M16 6L24 14v8l-8 8-8-8V14L16 6Z" stroke="currentColor" stroke-width="2" fill="none" className="text-accent-primary" />
-              <path d="M16 10v12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" className="text-accent-primary" />
-              <path d="M10 16h12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" className="text-accent-primary" />
-            </svg>
-            <span>CodeTrust</span>
-          </NavLink>
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 rounded-md bg-primary flex items-center justify-center flex-shrink-0">
+              <Menu className="w-4 h-4 text-white" />
+            </div>
+            <div className="min-w-0">
+              <NavLink to="/" className="font-semibold text-sm text-text-primary truncate block">CodeTrust</NavLink>
+              <span className="text-[10px] text-text-muted uppercase tracking-wider">Organization</span>
+            </div>
+          </div>
         )}
         <Button
           variant="ghost"
@@ -43,29 +43,32 @@ export function Sidebar() {
         </Button>
       </div>
 
-      <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+      <nav className="flex-1 px-2 py-3 space-y-0.5 overflow-y-auto">
         {NAV_ITEMS.map(({ path, label, icon: Icon }) => (
           <NavLink
             key={path}
             to={path}
             className={({ isActive }) =>
               cn(
-                'flex items-center gap-3 px-3 py-2.5 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-tertiary transition-all duration-[var(--duration-fast)] font-medium text-sm',
-                isActive && 'bg-accent-primary/10 text-accent-primary border-l-2 border-accent-primary'
+                'flex items-center gap-2.5 px-2.5 py-2 rounded-md text-text-secondary hover:text-text-primary hover:bg-bg-tertiary transition-all duration-[var(--duration-fast)] font-medium text-sm',
+                isActive && 'bg-primary-muted text-primary'
               )
             }
           >
-            <Icon className={cn('w-5 h-5 flex-shrink-0', collapsed && 'mx-auto')} aria-hidden="true" />
-            {!collapsed && <span>{label}</span>}
+            <Icon className={cn('w-4 h-4 flex-shrink-0', collapsed && 'mx-auto')} aria-hidden="true" />
+            {!collapsed && <span className="truncate">{label}</span>}
           </NavLink>
         ))}
       </nav>
 
-      <div className="p-3 border-t border-border-primary">
+      <div className="p-2 border-t border-border-primary">
         {!collapsed && (
-          <div className="text-xs text-text-muted">
-            <p className="font-medium">CodeTrust v0.1.0</p>
-            <p className="mt-1">AI Code Verification Platform</p>
+          <div className="space-y-2 text-xs">
+            <div className="flex items-center gap-2 px-2 py-1.5 rounded-md bg-bg-tertiary">
+              <Building2 className="w-3.5 h-3.5 text-text-muted flex-shrink-0" />
+              <span className="text-text-secondary truncate">Workspace: CodeTrust</span>
+            </div>
+            <p className="px-2 text-text-muted">v0.1.0 · AI Code Verification</p>
           </div>
         )}
       </div>
