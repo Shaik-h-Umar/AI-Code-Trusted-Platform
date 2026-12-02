@@ -69,7 +69,7 @@ class GitHubAppClient:
     """GitHub App client with JWT auth and installation token caching."""
 
     GITHUB_API_URL = "https://api.github.com"
-    JWT_TTL_SECONDS = 600  # 10 minutes (GitHub max)
+    JWT_TTL_SECONDS = 480  # 8 minutes (exp - iat = 480 + 60 = 540s, strictly under GitHub's 600s max)
     TOKEN_CACHE_TTL_SECONDS = 300  # 5 minutes buffer before 1-hour token expiry
 
     def __init__(
@@ -116,7 +116,7 @@ class GitHubAppClient:
         payload = {
             "iat": now - 60,  # Issued 60 seconds ago to account for clock skew
             "exp": now + self.JWT_TTL_SECONDS,
-            "iss": self.app_id,
+            "iss": str(self.app_id),
         }
         private_key: str = self.private_key or ""
         return jwt.encode(payload, private_key, algorithm="RS256")

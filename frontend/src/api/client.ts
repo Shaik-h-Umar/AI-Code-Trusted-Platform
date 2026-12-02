@@ -6,6 +6,10 @@ import type {
   RerunResponse,
   HealthStatus,
   ListRunsParams,
+  GitHubInstallation,
+  InstallationRepository,
+  SyncRepositoriesRequest,
+  SyncRepositoriesResponse,
 } from '@/types/api';
 
 const API_BASE = '/api/v1';
@@ -16,6 +20,7 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
       'Content-Type': 'application/json',
       ...options?.headers,
     },
+    credentials: 'include',
     ...options,
   });
 
@@ -25,6 +30,17 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
   }
 
   return response.json();
+}
+
+function getCsrfToken(): string | null {
+  const cookies = document.cookie.split(';');
+  for (const cookie of cookies) {
+    const [name, value] = cookie.trim().split('=');
+    if (name === 'ct_csrf') {
+      return decodeURIComponent(value);
+    }
+  }
+  return null;
 }
 
 export const apiClient = {
@@ -60,6 +76,31 @@ export const apiClient = {
 
   async getHealth(): Promise<HealthStatus> {
     return fetchJson<HealthStatus>('/health/readyz');
+  },
+
+  async getGitHubInstallations(): Promise<GitHubInstallation[]> {
+    return fetchJson<GitHubInstallation[]>(`${API_BASE}/auth/github/installations`);
+  },
+
+  async getInstallationRepositories(installationId: string): Promise<InstallationRepository[]> {
+    return fetchJson<InstallationRepository[]>(`${API_BASE}/auth/github/installations/${installationId}/repositories`);
+  },
+
+  async syncInstallationRepositories(
+    installationId: string,
+    request: SyncRepositoriesRequest
+  ): Promise<SyncRepositoriesResponse> {
+    const csrfToken = getCsrfToken();
+    return fetchJson<SyncRepositoriesResponse>(
+      `${API_BASE}/auth/github/installations/${installationId}/repositories/sync`,
+      {
+        method: 'POST',
+        headers: {
+          ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
+        },
+        body: JSON.stringify(request),
+      }
+    );
   },
 };
 

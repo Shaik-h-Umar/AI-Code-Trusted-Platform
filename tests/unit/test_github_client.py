@@ -6,8 +6,10 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
+import jwt
 import pytest
 
+from codetrust.config import Settings
 from codetrust.github.client import (
     CheckRunCreate,
     CheckRunOutput,
@@ -18,6 +20,36 @@ from codetrust.github.client import (
     close_github_client,
     get_github_client,
 )
+
+# Test RSA private key for JWT testing (not for production use)
+TEST_PRIVATE_KEY = """-----BEGIN PRIVATE KEY-----
+MIIEvAIBADANBgkqhkiG9w0BAQEFAASCBKYwggSiAgEAAoIBAQCw46xbDt863AEi
+z8F2h6bYgef10Xzzkq+cRQEM1OUspXR1OIeqiE016mu2DnlwQlce8Sme4u173Ho3
+Mr/vFpgiMnIzg5Op6n86V2whPA2fA+yXkRQ5QCOQQB7ica97DcQl4EGnkR4WrRfv
+Smo8b+0hoB56QrqUJTI25t3HilWnEJW/mnGkp7POoYRA/6V3Vbv61phzQh+XqSZG
+ZId/OMI7hQOMd1Uxmg7zqivDZU9WKlOj2Kx6cdGeMAmImzWJwvicevetNAfopOCH
+KSGp83ex+ziDkhJ8nv6ld6mb9jMO2I8+mSvnpFldaAfS7yv6NSDAhXQIW2tzGItv
+141fwDEpAgMBAAECggEAAMSn5+g3yy7PhVdZFAPBIZJZ9s+a7F3fNpZay6VqJ19t
+PYv4W02DO3A1khhxqcn5vlOZ5mSwOsgV8q2HzKHX4EsIH9JehBNVr1WtTXtsj39I
+QSQHip7/EzVaTPvI2iQ7cOSrCahP9Nx56TBmtZjQ1qa2MkiBkezMihVGskozVrEA
+YxdhA49JcRi/3nxP9jMB2QW2YLFTph6hxA2ny87xTVD+2WzUahhqCoqIiMhN4Phu
+W2gbxwQu32sMKQDih0JlwJdRwec+8b7di0dlxtU6nk/wAin0ZCw+R5TG02vaO9ps
+I/iYLbcQ5swujel/5/xuTi0xe5TVkE2CpexMaMkMOQKBgQDuK3cTGybGnTThyg7g
+JDmtkrsNDdb+1odPne6MmY21zIR50L/LEKmUPP40Qi8ckspqbm8KDV7YxM1YIQKE
+ShsKgbIm6CXo59x7fgKqne6BVi64tPJOFg382SXDymE6n8hc/GoO0d0eUzv1yLiL
+darjyQQ8n+LMIme3qK9IRuoldQKBgQC+IcQHywtk4LMS/LLni038F0A2iAOhk8GM
+SPALRSW6Mt6b2BbUALZj95EQjkyj2Yhke4CnwrWgaOxXgvCcuxmz8vF6XrZPSE/n
+lFI9Rfr2RYL0Jc5j5Hi2zNGoE6H5JfcqqKmbbrS8iV9fqOv7+h4joo5D9BqllpVJ
+nm3hR7KCZQKBgGpcKMH0hx19SQdoJ7p7EvLrqvLKcm+9uBGbEtPhIwLEAYkw6uWx
+XDmh/1exEr7s4s4i4R2ZGPku8hDgNPKE8YyAnOF5HKzlFnZjsKcm/kLuDNFZpTev
+67E1/AJyl3cJsf2sj2Rs3hVT0FwTti45bwZoV6cHM847sxu2jgh1+sydAoGASicx
+JTjzgKyCKu2TeOrDx4Xp7Vquz92opuXrePnG9Q/R8kYc4SJGAEcVtLdK/LxijY39
+Z3BxFdbWFmtjHD18kMo3k9pMkC9Luq4GRQ9+CX6izEXScPMygVjwi/TcPyendmPB
+gnVy1/Vb1Rs0rlmmV4+WnLofimVoZAX+JNapsGECgYBtaPQprFqLqR3C8RArvdw6
+Wl+iuOngl2Pea6tXSqWRStmmMds+pqcx1uMpI8cAbfHbyHvkonXZlLLZjzH4XlA1
+OqU1/8v2BXsHnYbxJKLMJ3tSQ04mvIZ1ms88gCvUdY9bP2vUvSWOke8ACtQrPIr3
+8QYRrYjPxzo1dMNi9+hFfA==
+-----END PRIVATE KEY-----"""
 
 
 class TestInstallationToken:
@@ -65,8 +97,24 @@ class TestGitHubAppClient:
     def mock_httpx_client(self) -> AsyncMock:
         return AsyncMock(spec=httpx.AsyncClient)
 
-    def test_init_requires_app_id_and_private_key(self) -> None:
+    def test_init_requires_app_id_and_private_key(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Test that client requires app_id and private_key."""
+        # Mock settings to have no credentials
+        mock_settings = Settings(
+            github_app_id=0,
+            github_app_private_key=None,
+            github_oauth_client_id="",
+            github_oauth_client_secret=None,
+            github_webhook_secret=None,
+            llm_api_key=None,
+            session_signing_key=None,
+            field_encryption_keys=None,
+            db_app_password=None,
+            db_migrator_password=None,
+            db_owner_password=None,
+        )
+        monkeypatch.setattr("codetrust.github.client.get_settings", lambda: mock_settings)
+
         with pytest.raises(ValueError, match="GitHub App ID and private key are required"):
             GitHubAppClient(app_id=None, private_key="test")
 
@@ -77,6 +125,22 @@ class TestGitHubAppClient:
         """Test JWT generation produces valid token structure."""
         jwt_token = client._generate_jwt()
         assert jwt_token == "mocked.jwt.token"
+
+    def test_generate_jwt_iss_is_string(self) -> None:
+        """Test that JWT iss claim is encoded as a string (not integer)."""
+        client = GitHubAppClient(app_id=12345, private_key=TEST_PRIVATE_KEY)
+        jwt_token = client._generate_jwt()
+        # Decode without verification to check payload structure
+        payload = jwt.decode(jwt_token, options={"verify_signature": False})
+        assert isinstance(payload["iss"], str), "iss claim must be a string"
+        assert payload["iss"] == "12345"
+        # Also verify other claims
+        assert "iat" in payload
+        assert "exp" in payload
+        assert payload["exp"] > payload["iat"]
+        # Verify expiration window: exp - iat <= 600 (GitHub max), currently 540 (8 min + 60s clock skew)
+        assert payload["exp"] - payload["iat"] <= 600
+        assert payload["exp"] - payload["iat"] == 540
 
     def test_get_jwt_caches_token(self, client: GitHubAppClient) -> None:
         """Test JWT caching works."""

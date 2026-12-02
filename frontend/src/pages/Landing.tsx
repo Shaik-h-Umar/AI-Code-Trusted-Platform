@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Sun, Moon, Zap, Shield, Search, Brain, Terminal, CheckCircle, AlertTriangle, GitPullRequest, ArrowRight, Github, ExternalLink } from 'lucide-react';
 import { useDataModeContext } from '@/contexts/DataModeContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/utils/cn';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -19,6 +20,7 @@ const FINDING_EXAMPLE = {
 
 function Navbar() {
   const { setMode } = useDataModeContext();
+  const { login } = useAuth();
   const [isDark, setIsDark] = useState(false);
 
   useEffect(() => {
@@ -60,7 +62,7 @@ function Navbar() {
         <Button variant="ghost" size="sm" onClick={() => { setMode('demo'); window.location.href = '/overview'; }} className="h-8">
           Explore Demo
         </Button>
-        <Button variant="primary" size="sm" onClick={() => { setMode('live'); window.location.href = '/overview'; }} className="h-8 flex items-center gap-2">
+        <Button variant="primary" size="sm" onClick={() => login('live')} className="h-8 flex items-center gap-2">
           <Github className="w-4 h-4" />
           Sign in with GitHub
         </Button>
@@ -71,6 +73,7 @@ function Navbar() {
 
 function Hero() {
   const { setMode } = useDataModeContext();
+  const { login } = useAuth();
   const navigate = useNavigate();
   const [trustScore] = useState(87);
   const [animateRing, setAnimateRing] = useState(false);
@@ -89,8 +92,7 @@ function Hero() {
   };
 
   const handleLiveClick = () => {
-    setMode('live');
-    navigate('/overview');
+    login('live');
   };
 
   const circumference = 2 * Math.PI * 48;

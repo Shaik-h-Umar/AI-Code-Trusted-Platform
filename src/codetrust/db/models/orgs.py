@@ -9,7 +9,7 @@ from uuid import UUID
 if TYPE_CHECKING:
     from codetrust.db.models.github import GitHubInstallation, Repository
 
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Index, Text, UniqueConstraint
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import BYTEA
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -97,7 +97,7 @@ class OrgMembership(Base):
     __table_args__ = (Index("ix_memberships_user", "user_id"),)
 
 
-class UserSession(Base, UUIDMixin, TimestampMixin):
+class UserSession(Base, UUIDMixin):
     __tablename__ = "user_sessions"
 
     user_id: Mapped[UUID] = mapped_column(
@@ -108,7 +108,16 @@ class UserSession(Base, UUIDMixin, TimestampMixin):
     csrf_hash: Mapped[bytes] = mapped_column(BYTEA, nullable=False)
     oauth_state_used: Mapped[bool] = mapped_column(nullable=False, default=True)
     user_agent: Mapped[str | None] = mapped_column(Text, nullable=True)
-    last_seen_at: Mapped[datetime] = mapped_column(nullable=False, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
     expires_at: Mapped[datetime] = mapped_column(nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(nullable=True)
 

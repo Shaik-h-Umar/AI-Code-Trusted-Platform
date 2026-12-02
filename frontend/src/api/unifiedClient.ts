@@ -1,5 +1,14 @@
 import { apiClient, checkApiHealth } from './client';
-import { demoOverview, demoRuns, demoRepositories, getDemoRunDetail, demoRerunRun } from './demoData';
+import {
+  demoOverview,
+  demoRuns,
+  demoRepositories,
+  getDemoRunDetail,
+  demoRerunRun,
+  demoGitHubInstallations,
+  demoInstallationRepositories,
+  demoSyncRepositories,
+} from './demoData';
 import type {
   OverviewStats,
   PaginatedRuns,
@@ -8,6 +17,10 @@ import type {
   RerunResponse,
   ListRunsParams,
   HealthStatus,
+  GitHubInstallation,
+  InstallationRepository,
+  SyncRepositoriesRequest,
+  SyncRepositoriesResponse,
 } from '@/types/api';
 
 export type DataMode = 'live' | 'demo';
@@ -156,6 +169,42 @@ export const unifiedClient = {
       return await apiClient.getHealth();
     } catch {
       return { status: 'not ready', checks: {} };
+    }
+  },
+
+  async getGitHubInstallations(): Promise<GitHubInstallation[]> {
+    const mode = await ensureHealthyMode();
+    if (mode === 'demo') return demoGitHubInstallations;
+    try {
+      return await apiClient.getGitHubInstallations();
+    } catch {
+      setDataMode('demo');
+      return demoGitHubInstallations;
+    }
+  },
+
+  async getInstallationRepositories(installationId: string): Promise<InstallationRepository[]> {
+    const mode = await ensureHealthyMode();
+    if (mode === 'demo') return demoInstallationRepositories;
+    try {
+      return await apiClient.getInstallationRepositories(installationId);
+    } catch {
+      setDataMode('demo');
+      return demoInstallationRepositories;
+    }
+  },
+
+  async syncInstallationRepositories(
+    installationId: string,
+    request: SyncRepositoriesRequest
+  ): Promise<SyncRepositoriesResponse> {
+    const mode = getDataMode();
+    if (mode === 'demo') return demoSyncRepositories(installationId, request);
+    try {
+      return await apiClient.syncInstallationRepositories(installationId, request);
+    } catch {
+      setDataMode('demo');
+      return demoSyncRepositories(installationId, request);
     }
   },
 };

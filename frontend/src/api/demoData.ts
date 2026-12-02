@@ -9,6 +9,10 @@ import type {
   TrustScoreDimension,
   ConfidenceInterval,
   RerunResponse,
+  GitHubInstallation,
+  InstallationRepository,
+  SyncRepositoriesRequest,
+  SyncRepositoriesResponse,
 } from '@/types/api';
 
 const DEMO_REPOS = [
@@ -264,5 +268,99 @@ export async function demoRerunRun(_runId: string): Promise<RerunResponse> {
     run_id: `demo-run-${Date.now()}`,
     new_status: 'QUEUED',
     message: `Run re-enqueued as run #${Math.floor(Math.random() * 100) + 5}`,
+  };
+}
+
+export const demoGitHubInstallations: GitHubInstallation[] = [
+  {
+    id: 'inst-1',
+    github_installation_id: 12345678,
+    target_type: 'ORGANIZATION',
+    repository_selection: 'SELECTED',
+    account_login: 'my-org',
+    account_avatar_url: 'https://avatars.githubusercontent.com/u/12345678?v=4',
+    suspended_at: null,
+  },
+  {
+    id: 'inst-2',
+    github_installation_id: 87654321,
+    target_type: 'USER',
+    repository_selection: 'ALL',
+    account_login: 'my-user',
+    account_avatar_url: 'https://avatars.githubusercontent.com/u/87654321?v=4',
+    suspended_at: null,
+  },
+];
+
+export const demoInstallationRepositories: InstallationRepository[] = [
+  {
+    id: 'repo-1',
+    github_repo_id: 11111111,
+    full_name: 'my-org/frontend-app',
+    is_private: true,
+    default_branch: 'main',
+    primary_language: 'TypeScript',
+    is_enabled: false,
+    trust_threshold: 80,
+    gate_mode: 'POINT',
+  },
+  {
+    id: 'repo-2',
+    github_repo_id: 22222222,
+    full_name: 'my-org/backend-api',
+    is_private: true,
+    default_branch: 'main',
+    primary_language: 'Go',
+    is_enabled: false,
+    trust_threshold: 80,
+    gate_mode: 'POINT',
+  },
+  {
+    id: 'repo-3',
+    github_repo_id: 33333333,
+    full_name: 'my-org/mobile-client',
+    is_private: true,
+    default_branch: 'main',
+    primary_language: 'Swift',
+    is_enabled: false,
+    trust_threshold: 80,
+    gate_mode: 'LOWER_BOUND',
+  },
+  {
+    id: 'repo-4',
+    github_repo_id: 44444444,
+    full_name: 'my-org/data-pipeline',
+    is_private: true,
+    default_branch: 'main',
+    primary_language: 'Python',
+    is_enabled: false,
+    trust_threshold: 80,
+    gate_mode: 'POINT',
+  },
+  {
+    id: 'repo-5',
+    github_repo_id: 55555555,
+    full_name: 'my-user/personal-project',
+    is_private: false,
+    default_branch: 'main',
+    primary_language: 'JavaScript',
+    is_enabled: false,
+    trust_threshold: 80,
+    gate_mode: 'POINT',
+  },
+];
+
+export async function demoSyncRepositories(
+  _installationId: string,
+  request: SyncRepositoriesRequest
+): Promise<SyncRepositoriesResponse> {
+  await new Promise(resolve => setTimeout(resolve, 1000));
+  const syncedRepos = demoInstallationRepositories
+    .filter(r => request.repository_ids.includes(r.id))
+    .map(r => ({ ...r, is_enabled: true }));
+  return {
+    synced: syncedRepos.length,
+    skipped: request.repository_ids.length - syncedRepos.length,
+    repositories: syncedRepos,
   };
 }

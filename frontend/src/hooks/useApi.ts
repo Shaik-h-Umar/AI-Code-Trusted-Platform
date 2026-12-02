@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { unifiedClient, subscribeToModeChange, getDataMode } from '@/api/unifiedClient';
 import type { DataMode } from '@/api/unifiedClient';
 import type { ListRunsParams } from '@/types/api';
-import type { RunDetail, OverviewStats, PaginatedRuns, RepositorySummary } from '@/types/api';
+import type { RunDetail, OverviewStats, PaginatedRuns, RepositorySummary, GitHubInstallation, InstallationRepository, SyncRepositoriesRequest, SyncRepositoriesResponse } from '@/types/api';
 
 export function useDataMode(): DataMode {
   const [mode, setMode] = useState<DataMode>(getDataMode());
@@ -178,4 +178,89 @@ export function useRerun() {
   }, []);
 
   return { rerun, loading, error };
+}
+
+export function useGitHubInstallations() {
+  const [data, setData] = useState<GitHubInstallation[] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<Error | null>(null);
+
+  const fetch = useCallback(async () => {
+    try {
+      setLoading(true);
+      const d = await unifiedClient.getGitHubInstallations();
+      setData(d);
+      setError(null);
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { fetch(); }, [fetch]);
+
+  // Refetch when data mode changes
+  useEffect(() => {
+    const handleModeChange = () => fetch();
+    window.addEventListener('data-mode-changed', handleModeChange);
+    return () => window.removeEventListener('data-mode-changed', handleModeChange);
+  }, [fetch]);
+
+  return { data, loading, error, refetch: fetch };
+}
+
+export function useInstallationRepositories(installationId: string | null) {
+  const [data, setData] = useState<InstallationRepository[] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<Error | null>(null);
+
+  const fetch = useCallback(async () => {
+    if (!installationId) {
+      setData([]);
+      setLoading(false);
+      return;
+    }
+    try {
+      setLoading(true);
+      const d = await unifiedClient.getInstallationRepositories(installationId);
+      setData(d);
+      setError(null);
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setLoading(false);
+    }
+  }, [installationId]);
+
+  useEffect(() => { fetch(); }, [fetch]);
+
+  // Refetch when data mode changes
+  useEffect(() => {
+    const handleModeChange = () => fetch();
+    window.addEventListener('data-mode-changed', handleModeChange);
+    return () => window.removeEventListener('data-mode-changed', handleModeChange);
+  }, [fetch]);
+
+  return { data, loading, error, refetch: fetch };
+}
+
+export function useSyncRepositories() {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  const sync = useCallback(async (installationId: string, request: SyncRepositoriesRequest): Promise<SyncRepositoriesResponse | null> => {
+    try {
+      setLoading(true);
+      setError(null);
+      return await unifiedClient.syncInstallationRepositories(installationId, request);
+    } catch (e) {
+      setError(e as Error);
+      throw e;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  return { sync, loading, error };
 }

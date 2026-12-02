@@ -2,19 +2,38 @@ import { useRepositories } from '@/hooks/useApi';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Table } from '@/components/ui/Table';
+import { Button } from '@/components/ui/Button';
 import { formatNumber } from '@/utils/format';
-import { GitBranch, Shield, AlertCircle, ChevronRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { GitBranch, Shield, AlertCircle, ChevronRight, Plus, Github } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
 import { cn } from '@/utils/cn';
+import { useAuth } from '@/contexts/AuthContext';
 
 export function Repositories() {
   const { data, loading, error } = useRepositories();
+  const { isAuthenticated, login } = useAuth();
+  const navigate = useNavigate();
+
+  const handleConnectRepos = () => {
+    if (!isAuthenticated) {
+      login('live');
+    } else {
+      navigate('/repositories/connect');
+    }
+  };
 
   return (
     <div className="space-y-4 animate-in">
-      <div>
-        <h1 className="text-xl font-semibold text-text-primary">Repositories</h1>
-        <p className="text-text-secondary text-sm mt-0.5">Enrolled repositories with gate configuration and run statistics</p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-xl font-semibold text-text-primary">Repositories</h1>
+          <p className="text-text-secondary text-sm mt-0.5">Enrolled repositories with gate configuration and run statistics</p>
+        </div>
+        <Button variant="primary" size="sm" onClick={handleConnectRepos} className="h-8 flex items-center gap-2">
+          <Github className="w-4 h-4" />
+          <Plus className="w-4 h-4" />
+          Connect GitHub Repositories
+        </Button>
       </div>
 
       <Card className="p-0 overflow-hidden">
@@ -31,7 +50,12 @@ export function Repositories() {
           <div className="p-8 text-center text-text-muted">
             <GitBranch className="w-12 h-12 mx-auto mb-4 opacity-30" />
             <p className="text-lg font-medium">No repositories enrolled</p>
-            <p className="text-sm mt-1">Connect a GitHub organization to start verifying PRs</p>
+            <p className="text-sm mt-1 mb-6">Connect a GitHub organization to start verifying PRs</p>
+            <Button variant="primary" size="lg" onClick={handleConnectRepos} className="flex items-center gap-2 mx-auto">
+              <Github className="w-5 h-5" />
+              <Plus className="w-5 h-5" />
+              Connect GitHub Repositories
+            </Button>
           </div>
         ) : (
           <div className="overflow-x-auto">

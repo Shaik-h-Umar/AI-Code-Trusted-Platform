@@ -1,8 +1,10 @@
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, GitPullRequest, Database, ChevronLeft, ChevronRight, Building2, Menu, Home } from 'lucide-react';
+import { LayoutDashboard, GitPullRequest, Database, ChevronLeft, ChevronRight, Building2, Menu, Home, Github } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '@/utils/cn';
 import { Button } from '@/components/ui/Button';
+import { useAuth } from '@/contexts/AuthContext';
+import { useNavigate } from 'react-router-dom';
 
 const NAV_ITEMS = [
   { path: '/overview', label: 'Overview', icon: LayoutDashboard },
@@ -12,6 +14,8 @@ const NAV_ITEMS = [
 
 export function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
+  const { user, isAuthenticated } = useAuth();
+  const navigate = useNavigate();
 
   return (
     <aside
@@ -66,21 +70,32 @@ export function Sidebar() {
           <div className="space-y-2 text-xs">
             <div className="flex items-center gap-2 px-2 py-1.5 rounded-md bg-bg-tertiary">
               <Building2 className="w-3.5 h-3.5 text-text-muted flex-shrink-0" />
-              <span className="text-text-secondary truncate">Workspace: CodeTrust</span>
+              <span className="text-text-secondary truncate">Workspace: {user?.org_login || 'CodeTrust'}</span>
             </div>
             <p className="px-2 text-text-muted">v0.1.0 · AI Code Verification</p>
-            <NavLink
-              to="/"
-              className={({ isActive }) =>
-                cn(
-                  'flex items-center gap-2 px-2 py-1.5 rounded-md text-text-secondary hover:text-text-primary hover:bg-bg-tertiary transition-all duration-[var(--duration-fast)] font-medium text-sm',
-                  isActive && 'bg-primary-muted text-primary'
-                )
-              }
-            >
-              <Home className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
-              <span className="truncate">Landing</span>
-            </NavLink>
+
+            {isAuthenticated ? (
+              <button
+                onClick={() => { navigate('/repositories'); }}
+                className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-text-secondary hover:text-text-primary hover:bg-bg-tertiary transition-all duration-[var(--duration-fast)] font-medium text-sm text-left"
+              >
+                <Github className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
+                <span className="truncate">Connect GitHub Repositories</span>
+              </button>
+            ) : (
+              <NavLink
+                to="/"
+                className={({ isActive }) =>
+                  cn(
+                    'flex items-center gap-2 px-2 py-1.5 rounded-md text-text-secondary hover:text-text-primary hover:bg-bg-tertiary transition-all duration-[var(--duration-fast)] font-medium text-sm',
+                    isActive && 'bg-primary-muted text-primary'
+                  )
+                }
+              >
+                <Home className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
+                <span className="truncate">Landing</span>
+              </NavLink>
+            )}
           </div>
         )}
       </div>

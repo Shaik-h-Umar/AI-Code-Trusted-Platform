@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from codetrust.api.routes import dashboard, health, metrics, webhooks
+from codetrust.api.routes import auth, dashboard, health, metrics, webhooks
 from codetrust.config import get_settings
 from codetrust.db import close_db, init_db
 from codetrust.observability.logging import configure_logging
@@ -61,6 +61,8 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(webhooks.router)
     app.include_router(metrics.router)
+    app.include_router(auth.router, prefix="/api/v1")
+    app.include_router(auth.router)
     app.include_router(dashboard.router)
 
     return app

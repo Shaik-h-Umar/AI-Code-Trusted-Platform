@@ -157,6 +157,38 @@ export interface ListRunsParams {
   search?: string;
 }
 
+export interface GitHubInstallation {
+  id: string;
+  github_installation_id: number;
+  target_type: string;
+  repository_selection: string;
+  account_login: string;
+  account_avatar_url: string | null;
+  suspended_at: string | null;
+}
+
+export interface InstallationRepository {
+  id: string;
+  github_repo_id: number;
+  full_name: string;
+  is_private: boolean;
+  default_branch: string;
+  primary_language: string | null;
+  is_enabled: boolean;
+  trust_threshold: number;
+  gate_mode: 'POINT' | 'LOWER_BOUND';
+}
+
+export interface SyncRepositoriesRequest {
+  repository_ids: string[];
+}
+
+export interface SyncRepositoriesResponse {
+  synced: number;
+  skipped: number;
+  repositories: InstallationRepository[];
+}
+
 export const PHASE_ORDER = [
   'CLONING',
   'TRIAGING',
